@@ -158,9 +158,9 @@ const WIRE_FRAGMENT_SHADER = `
 
 const PALETTES = [
   { accent: '#60a5fa', hot: '#7dd3fc', colorA: 0x050a18, colorB: 0x1d4ed8, accentHex: 0x60a5fa, hotHex: 0x38f9ff },
-  { accent: '#38bdf8', hot: '#67e8f9', colorA: 0x04121f, colorB: 0x0284c7, accentHex: 0x38bdf8, hotHex: 0x22d3ee },
-  { accent: '#a78bfa', hot: '#f0abfc', colorA: 0x0d0620, colorB: 0x6d28d9, accentHex: 0xa78bfa, hotHex: 0xe879f9 },
-  { accent: '#f472b6', hot: '#fde047', colorA: 0x180416, colorB: 0xbe185d, accentHex: 0xf472b6, hotHex: 0xfb7185 },
+  { accent: '#2dd4bf', hot: '#5eead4', colorA: 0x031918, colorB: 0x0d9488, accentHex: 0x2dd4bf, hotHex: 0x5eead4 },
+  { accent: '#a78bfa', hot: '#f0abfc', colorA: 0x110524, colorB: 0x7c3aed, accentHex: 0xa78bfa, hotHex: 0xe879f9 },
+  { accent: '#f472b6', hot: '#fde047', colorA: 0x1c0416, colorB: 0xdb2777, accentHex: 0xf472b6, hotHex: 0xfb7185 },
 ] as const;
 
 export interface LeaderScene376 {
@@ -226,7 +226,9 @@ export default function COMP376GlobalLeaders({
 
   useEffect(() => {
     if (!isScrollMode) return;
-    const idx = Math.min(activeScenes.length - 1, Math.floor(scrollProgress * activeScenes.length));
+    // Complete all 4 state transitions by 78% scroll so the final color stays visible before exiting
+    const paced = Math.min(1, scrollProgress / 0.78);
+    const idx = Math.min(activeScenes.length - 1, Math.floor(paced * activeScenes.length));
     setState((prev) => (prev === idx ? prev : idx));
   }, [isScrollMode, scrollProgress, activeScenes.length]);
 
@@ -287,6 +289,10 @@ export default function COMP376GlobalLeaders({
       const targetColorB = new THREE.Color(PALETTES[0].colorB);
       const targetAccent = new THREE.Color(PALETTES[0].accentHex);
       const targetHot = new THREE.Color(PALETTES[0].hotHex);
+      const tmpColorA = new THREE.Color();
+      const tmpColorB = new THREE.Color();
+      const tmpAccent = new THREE.Color();
+      const tmpHot = new THREE.Color();
 
       const uniforms: Record<string, THREE.IUniform> = {
         uTime: { value: 0 },
@@ -436,28 +442,34 @@ export default function COMP376GlobalLeaders({
 
         const elapsed = reducedRef.current ? 0 : (performance.now() - start) * 0.001;
         const maxState = Math.max(1, scenesLenRef.current - 1);
-        const targetState = isScrollRef.current
-          ? scrollProgressRef.current * maxState
-          : stateRef.current;
-        smoothStateRef.current += (targetState - smoothStateRef.current) * 0.09;
-        const paletteIdx = Math.min(PALETTES.length - 1, Math.round(smoothStateRef.current));
-        const palette = PALETTES[paletteIdx] ?? PALETTES[0];
-        smoothMouse.current.x += (targetMouse.current.x - smoothMouse.current.x) * 0.12;
-        smoothMouse.current.y += (targetMouse.current.y - smoothMouse.current.y) * 0.12;
+        const pacedSp = isScrollRef.current ? Math.min(1, scrollProgressRef.current / 0.78) : 0;
+        const targetState = isScrollRef.current ? pacedSp * maxState : stateRef.current;
+        smoothStateRef.current += (targetState - smoothStateRef.current) * 0.24;
 
-        targetColorA.setHex(palette.colorA);
-        targetColorB.setHex(palette.colorB);
-        targetAccent.setHex(palette.accentHex);
-        targetHot.setHex(palette.hotHex);
+        // Continuous crossfade across all 4 palettes with zero round-step lag
+        const pPos = (smoothStateRef.current / maxState) * (PALETTES.length - 1);
+        const p0Idx = Math.min(PALETTES.length - 1, Math.max(0, Math.floor(pPos)));
+        const p1Idx = Math.min(PALETTES.length - 1, p0Idx + 1);
+        const pFrac = pPos - p0Idx;
+        const p0 = PALETTES[p0Idx];
+        const p1 = PALETTES[p1Idx];
 
-        (uniforms.uColorA.value as THREE.Color).lerp(targetColorA, 0.07);
-        (uniforms.uColorB.value as THREE.Color).lerp(targetColorB, 0.07);
-        (uniforms.uAccent.value as THREE.Color).lerp(targetAccent, 0.09);
-        (uniforms.uAccentHot.value as THREE.Color).lerp(targetHot, 0.09);
-        ringMatA.color.lerp(targetAccent, 0.09);
-        ringMatB.color.lerp(targetHot, 0.09);
-        pillarMat.color.lerp(targetAccent, 0.09);
-        pMat.color.lerp(targetHot, 0.06);
+        smoothMouse.current.x += (targetMouse.current.x - smoothMouse.current.x) * 0.14;
+        smoothMouse.current.y += (targetMouse.current.y - smoothMouse.current.y) * 0.14;
+
+        targetColorA.setHex(p0.colorA).lerp(tmpColorA.setHex(p1.colorA), pFrac);
+        targetColorB.setHex(p0.colorB).lerp(tmpColorB.setHex(p1.colorB), pFrac);
+        targetAccent.setHex(p0.accentHex).lerp(tmpAccent.setHex(p1.accentHex), pFrac);
+        targetHot.setHex(p0.hotHex).lerp(tmpHot.setHex(p1.hotHex), pFrac);
+
+        (uniforms.uColorA.value as THREE.Color).lerp(targetColorA, 0.32);
+        (uniforms.uColorB.value as THREE.Color).lerp(targetColorB, 0.32);
+        (uniforms.uAccent.value as THREE.Color).lerp(targetAccent, 0.34);
+        (uniforms.uAccentHot.value as THREE.Color).lerp(targetHot, 0.34);
+        ringMatA.color.lerp(targetAccent, 0.34);
+        ringMatB.color.lerp(targetHot, 0.34);
+        pillarMat.color.lerp(targetAccent, 0.34);
+        pMat.color.lerp(targetHot, 0.28);
 
         uniforms.uTime.value = elapsed;
         uniforms.uState.value = smoothStateRef.current;
@@ -590,7 +602,7 @@ export default function COMP376GlobalLeaders({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 z-[1] pointer-events-none transition-all duration-700"
+          className="absolute inset-0 z-[1] pointer-events-none transition-all duration-200"
           style={{
             background: `radial-gradient(ellipse 72% 58% at 50% 52%, ${palette.accent}24 0%, transparent 62%), radial-gradient(ellipse 90% 35% at 50% 100%, ${palette.hot}26 0%, transparent 72%)`,
           }}
