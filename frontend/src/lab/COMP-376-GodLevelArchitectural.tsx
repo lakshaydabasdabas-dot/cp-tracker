@@ -11,6 +11,8 @@ const VERTEX_SHADER = `
   varying vec2 vUv;
   varying vec3 vPosition;
   varying float vElevation;
+  varying float vRidge;
+  varying float vShock;
   uniform float uTime;
   uniform float uNoiseAmp;
   uniform vec2 uMouse;
@@ -33,10 +35,24 @@ const VERTEX_SHADER = `
 
   float fbm(vec2 p) {
     float v = 0.0;
-    float amp = 0.5;
-    for (int i = 0; i < 3; i++) {
+    float amp = 0.52;
+    mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+    for (int i = 0; i < 5; i++) {
       v += amp * noise2d(p);
-      p = p * 2.03 + vec2(17.1, 31.7);
+      p = rot * p * 2.05 + vec2(13.7, 29.3);
+      amp *= 0.5;
+    }
+    return v;
+  }
+
+  float ridgedFbm(vec2 p) {
+    float v = 0.0;
+    float amp = 0.55;
+    mat2 rot = mat2(0.75, -0.66, 0.66, 0.75);
+    for (int i = 0; i < 4; i++) {
+      float n = 1.0 - abs(noise2d(p) * 2.0 - 1.0);
+      v += amp * n * n;
+      p = rot * p * 2.12 + vec2(7.3, 19.1);
       amp *= 0.5;
     }
     return v;
@@ -45,17 +61,34 @@ const VERTEX_SHADER = `
   void main() {
     vUv = uv;
     vec3 pos = position;
-    float n = fbm(pos.xz * 0.22 + vec2(uTime * 0.16, -uTime * 0.11));
-    float terraces = floor(n * 8.0) / 8.0;
-    float structureBlend = mix(n, terraces, smoothstep(0.5, 1.5, uState));
-    float heightScale = mix(0.85, 2.35, clamp(uState / 3.0, 0.0, 1.0));
-    pos.y += (structureBlend - 0.35) * heightScale * uNoiseAmp;
+    vec2 flow = vec2(uTime * 0.22, -uTime * 0.16);
+    float base = fbm(pos.xz * 0.18 + flow);
+    float ridge = ridgedFbm(pos.xz * 0.15 - flow * 0.75 + uState * 0.45);
+    float terraces = floor(base * 9.0) / 9.0;
 
-    float dist = length(pos.xz - uMouse * 7.5);
-    pos.y += exp(-dist * 0.32) * 0.75 * uNoiseAmp * (0.65 + 0.35 * sin(uTime * 2.2 - dist));
+    float tNorm = clamp(uState / 3.0, 0.0, 1.0);
+    float morph = mix(mix(base, terraces, smoothstep(0.3, 1.2, uState)), ridge * 1.15, smoothstep(1.2, 2.7, uState));
+    float heightScale = mix(2.1, 5.1, tNorm);
+    float radial = length(pos.xz);
+    float bowl = 1.0 - smoothstep(10.0, 19.5, radial);
+
+    float shockPhase = fract(uTime * 0.28 + tNorm * 0.9) * 22.0;
+    float shock = exp(-pow(radial - shockPhase, 2.0) * 0.26) * (1.0 - shockPhase / 26.0);
+    float wave = sin(pos.x * 0.38 + uTime * 1.35) * cos(pos.z * 0.34 - uTime * 1.1) * (0.45 + tNorm * 0.4);
+
+    pos.y += ((morph - 0.32) * heightScale + wave + shock * 1.85) * uNoiseAmp * (0.35 + 0.65 * bowl);
+
+    float dist = length(pos.xz - uMouse * 8.5);
+    float mousePulse = exp(-dist * 0.24) * 1.65 * uNoiseAmp * (0.6 + 0.4 * sin(uTime * 3.0 - dist * 1.2));
+    pos.y += mousePulse;
+
+    // Subtle dramatic uplift toward the far horizon for depth
+    pos.y += smoothstep(4.0, 17.0, -pos.z) * 1.35 * tNorm;
 
     vPosition = pos;
     vElevation = pos.y;
+    vRidge = clamp(ridge, 0.0, 1.0);
+    vShock = clamp(shock + mousePulse * 0.45, 0.0, 1.0);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
 `;
@@ -64,48 +97,70 @@ const FRAGMENT_SHADER = `
   varying vec2 vUv;
   varying vec3 vPosition;
   varying float vElevation;
+  varying float vRidge;
+  varying float vShock;
   uniform float uTime;
+  uniform float uState;
   uniform vec3 uColorA;
   uniform vec3 uColorB;
   uniform vec3 uAccent;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-
-  float noise2d(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-  }
+  uniform vec3 uAccentHot;
 
   void main() {
-    float n = noise2d(vUv * 8.0 + uTime * 0.12);
-    float elevFactor = clamp(vElevation * 0.45 + 0.42, 0.0, 1.0);
-    vec3 col = mix(uColorA, uColorB, smoothstep(0.15, 0.85, elevFactor * 0.75 + n * 0.25));
+    float tNorm = clamp(uState / 3.0, 0.0, 1.0);
+    float elevFactor = clamp(vElevation * 0.26 + 0.38, 0.0, 1.0);
+    vec3 col = mix(uColorA, uColorB, smoothstep(0.08, 0.92, elevFactor));
 
-    vec2 gridUv = fract(vUv * 36.0);
-    vec2 gridEdge = step(vec2(0.955), gridUv);
-    float grid = max(gridEdge.x, gridEdge.y);
+    // Dual-frequency laser grid (major + crisp minor subdivisions)
+    vec2 gMinor = abs(fract(vUv * 48.0 - 0.5) - 0.5);
+    float minor = 1.0 - smoothstep(0.025, 0.065, min(gMinor.x, gMinor.y));
+    vec2 gMajor = abs(fract(vUv * 12.0 - 0.5) - 0.5);
+    float major = 1.0 - smoothstep(0.015, 0.055, min(gMajor.x, gMajor.y));
 
-    float contour = smoothstep(0.92, 0.99, abs(sin(vElevation * 8.0)));
-    col = mix(col, uAccent, clamp(grid * 0.38 + contour * 0.45, 0.0, 0.85));
+    // Sharp glowing topographic contour rings
+    float c1 = smoothstep(0.84, 0.99, abs(sin(vElevation * 5.2 - uTime * 0.65)));
+    float c2 = smoothstep(0.92, 0.998, abs(sin(vElevation * 11.5)));
 
-    float radialFade = 1.0 - smoothstep(0.32, 0.52, length(vUv - vec2(0.5)));
-    gl_FragColor = vec4(col, radialFade * 0.92);
+    // Sweeping radar scanline band across terrain depth
+    float scanPos = mod(uTime * 7.0 + tNorm * 14.0, 38.0) - 19.0;
+    float scan = exp(-pow(vPosition.z - scanPos, 2.0) * 0.45);
+    float scan2 = exp(-pow(vPosition.x + scanPos * 0.8, 2.0) * 0.16) * 0.45;
+
+    // Hot emissive energy along high peaks, ridges, and shockwave rings
+    float peakGlow = smoothstep(0.55, 1.0, elevFactor) * (0.45 + vRidge * 0.75);
+    col += uAccent * (minor * 0.34 + major * 0.82 + c1 * 0.68);
+    col += mix(uAccent, uAccentHot, 0.65) * (c2 * 0.55 + peakGlow * 0.72 + (scan + scan2) * 0.85 + vShock * 1.15);
+
+    // Distance & edge atmospheric fog falloff
+    float radialFade = 1.0 - smoothstep(0.30, 0.50, length(vUv - vec2(0.5)));
+    float alpha = clamp(radialFade * (0.72 + elevFactor * 0.28 + major * 0.18 + scan * 0.22), 0.0, 0.98);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const WIRE_FRAGMENT_SHADER = `
+  varying vec2 vUv;
+  varying float vElevation;
+  varying float vShock;
+  uniform vec3 uAccent;
+  uniform vec3 uAccentHot;
+  uniform float uTime;
+
+  void main() {
+    float elev = clamp(vElevation * 0.25 + 0.38, 0.0, 1.0);
+    float pulse = 0.55 + 0.45 * sin(vElevation * 2.2 - uTime * 2.4);
+    float radialFade = 1.0 - smoothstep(0.26, 0.49, length(vUv - vec2(0.5)));
+    vec3 col = mix(uAccent, uAccentHot, smoothstep(0.5, 1.0, elev) * 0.7 + vShock * 0.5);
+    float alpha = radialFade * (0.18 + elev * 0.42 * pulse + vShock * 0.38);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
 const PALETTES = [
-  { accent: '#60a5fa', colorA: 0x0b101b, colorB: 0x1d2d4e, accentHex: 0x60a5fa },
-  { accent: '#38bdf8', colorA: 0x0a131f, colorB: 0x164e63, accentHex: 0x38bdf8 },
-  { accent: '#a78bfa', colorA: 0x100d1d, colorB: 0x312e81, accentHex: 0xa78bfa },
-  { accent: '#f472b6', colorA: 0x140b14, colorB: 0x4a1d3d, accentHex: 0xf472b6 },
+  { accent: '#60a5fa', hot: '#7dd3fc', colorA: 0x050a18, colorB: 0x1d4ed8, accentHex: 0x60a5fa, hotHex: 0x38f9ff },
+  { accent: '#38bdf8', hot: '#67e8f9', colorA: 0x04121f, colorB: 0x0284c7, accentHex: 0x38bdf8, hotHex: 0x22d3ee },
+  { accent: '#a78bfa', hot: '#f0abfc', colorA: 0x0d0620, colorB: 0x6d28d9, accentHex: 0xa78bfa, hotHex: 0xe879f9 },
+  { accent: '#f472b6', hot: '#fde047', colorA: 0x180416, colorB: 0xbe185d, accentHex: 0xf472b6, hotHex: 0xfb7185 },
 ] as const;
 
 export interface LeaderScene376 {
@@ -208,10 +263,10 @@ export default function COMP376GlobalLeaders({
       const height = container.clientHeight || 680;
 
       scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x06080d, 0.025);
+      scene.fog = new THREE.FogExp2(0x03050a, 0.022);
 
-      camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-      camera.position.set(0, 7.2, 13.5);
+      camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 140);
+      camera.position.set(0, 7.6, 15.2);
       camera.lookAt(0, 0, 0);
 
       renderer = new THREE.WebGLRenderer({
@@ -222,24 +277,26 @@ export default function COMP376GlobalLeaders({
       });
       renderer.setSize(width, height, false);
       renderer.setPixelRatio(1);
-      renderer.setClearColor(0x06080d, 1);
+      renderer.setClearColor(0x03050a, 1);
 
       const group = new THREE.Group();
-      const geometry = new THREE.PlaneGeometry(26, 26, 72, 72);
+      const geometry = new THREE.PlaneGeometry(34, 34, 108, 108);
       geometry.rotateX(-Math.PI / 2);
 
       const targetColorA = new THREE.Color(PALETTES[0].colorA);
       const targetColorB = new THREE.Color(PALETTES[0].colorB);
       const targetAccent = new THREE.Color(PALETTES[0].accentHex);
+      const targetHot = new THREE.Color(PALETTES[0].hotHex);
 
       const uniforms: Record<string, THREE.IUniform> = {
         uTime: { value: 0 },
-        uNoiseAmp: { value: reducedRef.current ? 0.35 : 1.15 },
+        uNoiseAmp: { value: reducedRef.current ? 0.5 : 1.55 },
         uMouse: { value: new THREE.Vector2(0, 0) },
         uState: { value: 0 },
         uColorA: { value: targetColorA.clone() },
         uColorB: { value: targetColorB.clone() },
         uAccent: { value: targetAccent.clone() },
+        uAccentHot: { value: targetHot.clone() },
       };
 
       const material = new THREE.ShaderMaterial({
@@ -252,40 +309,98 @@ export default function COMP376GlobalLeaders({
       });
 
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.y = -0.8;
+      mesh.position.y = -1.6;
       group.add(mesh);
 
-      const wireGeo = new THREE.PlaneGeometry(24, 24, 24, 24);
+      // Synced additive emissive wireframe hugging every peak, ridge & shockwave
+      const wireGeo = new THREE.PlaneGeometry(34, 34, 48, 48);
       wireGeo.rotateX(-Math.PI / 2);
-      const wireMat = new THREE.MeshBasicMaterial({
-        color: 0x3b82f6,
+      const wireMat = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: VERTEX_SHADER,
+        fragmentShader: WIRE_FRAGMENT_SHADER,
         wireframe: true,
         transparent: true,
-        opacity: 0.12,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       });
       const wireMesh = new THREE.Mesh(wireGeo, wireMat);
-      wireMesh.position.y = -0.82;
+      wireMesh.position.y = -1.52;
       group.add(wireMesh);
 
-      const pCount = 1400;
+      // Monumental counter-rotating orbital horizon rings
+      const ringGeoA = new THREE.TorusGeometry(11.8, 0.08, 12, 128);
+      const ringMatA = new THREE.MeshBasicMaterial({
+        color: targetAccent.clone(),
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringA = new THREE.Mesh(ringGeoA, ringMatA);
+      ringA.rotation.x = Math.PI / 2.25;
+      ringA.position.y = 1.6;
+      group.add(ringA);
+
+      const ringGeoB = new THREE.TorusGeometry(15.2, 0.055, 10, 128);
+      const ringMatB = new THREE.MeshBasicMaterial({
+        color: targetHot.clone(),
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringB = new THREE.Mesh(ringGeoB, ringMatB);
+      ringB.rotation.x = -Math.PI / 2.6;
+      ringB.rotation.z = 0.25;
+      ringB.position.y = 2.4;
+      group.add(ringB);
+
+      // Perimeter vertical luminous energy pillars
+      const pillarCount = 20;
+      const pillarGeo = new THREE.BoxGeometry(0.14, 1, 0.14);
+      const pillarMat = new THREE.MeshBasicMaterial({
+        color: targetAccent.clone(),
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const pillars: Array<{ mesh: THREE.Mesh; phase: number; baseH: number }> = [];
+      for (let i = 0; i < pillarCount; i++) {
+        const angle = (i / pillarCount) * Math.PI * 2;
+        const radius = 12.2 + (i % 3) * 1.4;
+        const pm = new THREE.Mesh(pillarGeo, pillarMat);
+        pm.position.set(Math.cos(angle) * radius, 0.5, Math.sin(angle) * radius);
+        const baseH = 2.2 + (i % 4) * 1.25;
+        group.add(pm);
+        pillars.push({ mesh: pm, phase: i * 0.63, baseH });
+      }
+
+      // Layered storm of additive star-dust & rising sparks
+      const pCount = 2800;
       const pGeo = new THREE.BufferGeometry();
       const positions = new Float32Array(pCount * 3);
       const colors = new Float32Array(pCount * 3);
       for (let i = 0; i < pCount; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 32;
-        positions[i * 3 + 1] = Math.random() * 6.5 - 1.5;
-        positions[i * 3 + 2] = (Math.random() - 0.5) * 32;
-        colors[i * 3] = 0.45 + Math.random() * 0.4;
-        colors[i * 3 + 1] = 0.65 + Math.random() * 0.3;
-        colors[i * 3 + 2] = 0.9 + Math.random() * 0.1;
+        const spread = i < 1800 ? 38 : 22;
+        positions[i * 3] = (Math.random() - 0.5) * spread;
+        positions[i * 3 + 1] = Math.random() * 11.5 - 2.0;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * spread;
+        const bright = i < 1800 ? 0.55 : 0.9;
+        colors[i * 3] = bright + Math.random() * 0.35;
+        colors[i * 3 + 1] = 0.72 + Math.random() * 0.28;
+        colors[i * 3 + 2] = 0.95;
       }
       pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       pGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       const pMat = new THREE.PointsMaterial({
-        size: 0.09,
+        size: 0.13,
         vertexColors: true,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
         sizeAttenuation: true,
       });
       const particles = new THREE.Points(pGeo, pMat);
@@ -333,27 +448,69 @@ export default function COMP376GlobalLeaders({
         targetColorA.setHex(palette.colorA);
         targetColorB.setHex(palette.colorB);
         targetAccent.setHex(palette.accentHex);
+        targetHot.setHex(palette.hotHex);
 
-        (uniforms.uColorA.value as THREE.Color).lerp(targetColorA, 0.06);
-        (uniforms.uColorB.value as THREE.Color).lerp(targetColorB, 0.06);
-        (uniforms.uAccent.value as THREE.Color).lerp(targetAccent, 0.08);
-        wireMat.color.lerp(targetAccent, 0.08);
+        (uniforms.uColorA.value as THREE.Color).lerp(targetColorA, 0.07);
+        (uniforms.uColorB.value as THREE.Color).lerp(targetColorB, 0.07);
+        (uniforms.uAccent.value as THREE.Color).lerp(targetAccent, 0.09);
+        (uniforms.uAccentHot.value as THREE.Color).lerp(targetHot, 0.09);
+        ringMatA.color.lerp(targetAccent, 0.09);
+        ringMatB.color.lerp(targetHot, 0.09);
+        pillarMat.color.lerp(targetAccent, 0.09);
+        pMat.color.lerp(targetHot, 0.06);
 
         uniforms.uTime.value = elapsed;
         uniforms.uState.value = smoothStateRef.current;
-        uniforms.uNoiseAmp.value = reducedRef.current ? 0.35 : 1.15;
+        uniforms.uNoiseAmp.value = reducedRef.current ? 0.5 : 1.55;
         (uniforms.uMouse.value as THREE.Vector2).set(smoothMouse.current.x, smoothMouse.current.y);
 
         if (!reducedRef.current) {
           const sp = isScrollRef.current ? scrollProgressRef.current : 0;
-          particles.rotation.y = elapsed * 0.025 + sp * 1.4;
+          const sNorm = Math.min(1, smoothStateRef.current / maxState);
+
+          // Counter-rotating kinetic orbital rings
+          ringA.rotation.z = elapsed * 0.22 + sp * Math.PI * 1.4;
+          ringA.rotation.x = Math.PI / 2.25 + Math.sin(elapsed * 0.45) * 0.14 + sNorm * 0.35;
+          ringA.position.y = 1.4 + Math.sin(sp * Math.PI) * 1.6;
+          ringB.rotation.z = -elapsed * 0.16 - sp * Math.PI * 1.1;
+          ringB.rotation.y = elapsed * 0.09 + sp * 1.2;
+          ringB.position.y = 2.2 + Math.cos(sp * Math.PI * 2) * 1.1;
+
+          // Pulsing perimeter energy beacons
+          for (let i = 0; i < pillars.length; i++) {
+            const pl = pillars[i];
+            const h = pl.baseH * (0.55 + 0.55 * Math.sin(elapsed * 2.4 + pl.phase + sp * 8.0) + sNorm * 0.65);
+            pl.mesh.scale.y = h;
+            pl.mesh.position.y = h * 0.5 - 1.4;
+          }
+
+          // Layered vortex particle drift
+          particles.rotation.y = elapsed * 0.06 + sp * 2.6;
+          particles.rotation.x = Math.sin(elapsed * 0.15) * 0.08 + sNorm * 0.12;
+
+          // Heavy orbital camera flight, dive & banking
           group.rotation.y = isScrollRef.current
-            ? (sp - 0.5) * 0.9
-            : Math.sin(elapsed * 0.14) * 0.16 + smoothMouse.current.x * 0.22;
-          group.rotation.x = isScrollRef.current ? 0.14 + Math.sin(sp * Math.PI) * 0.12 : 0.08 + smoothMouse.current.y * 0.1;
-          camera.position.x = isScrollRef.current ? (sp - 0.5) * 3.2 : Math.sin(elapsed * 0.18) * 1.4 + smoothMouse.current.x * 0.9;
-          camera.position.z = isScrollRef.current ? 14.5 - sp * 4.2 : 13.5 + Math.cos(elapsed * 0.18) * 0.8;
-          camera.lookAt(0, -0.3, 0);
+            ? (sp - 0.5) * 1.65 + smoothMouse.current.x * 0.24
+            : Math.sin(elapsed * 0.18) * 0.25 + smoothMouse.current.x * 0.28;
+          group.rotation.x = isScrollRef.current
+            ? 0.1 + Math.sin(sp * Math.PI) * 0.24
+            : 0.08 + smoothMouse.current.y * 0.14;
+          camera.position.x = isScrollRef.current
+            ? Math.sin((sp - 0.5) * Math.PI) * 5.2 + smoothMouse.current.x * 1.2
+            : Math.sin(elapsed * 0.22) * 2.1 + smoothMouse.current.x * 1.1;
+          camera.position.y = isScrollRef.current
+            ? 8.2 - Math.sin(sp * Math.PI) * 2.9 + smoothMouse.current.y * 0.8
+            : 7.4 + Math.cos(elapsed * 0.25) * 0.7;
+          camera.position.z = isScrollRef.current
+            ? 15.8 - sp * 5.6
+            : 14.8 + Math.cos(elapsed * 0.2) * 1.1;
+
+          const targetFov = 44 + Math.sin(sp * Math.PI) * 10 + Math.abs(smoothMouse.current.x) * 2.5;
+          if (Math.abs(camera.fov - targetFov) > 0.05) {
+            camera.fov += (targetFov - camera.fov) * 0.08;
+            camera.updateProjectionMatrix();
+          }
+          camera.lookAt(0, -0.15 + sNorm * 0.8, 0);
         }
 
         renderer.render(scene, camera);
@@ -430,6 +587,13 @@ export default function COMP376GlobalLeaders({
         <canvas
           ref={canvasRef}
           className="absolute inset-0 z-0 w-full h-full block pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 z-[1] pointer-events-none transition-all duration-700"
+          style={{
+            background: `radial-gradient(ellipse 72% 58% at 50% 52%, ${palette.accent}24 0%, transparent 62%), radial-gradient(ellipse 90% 35% at 50% 100%, ${palette.hot}26 0%, transparent 72%)`,
+          }}
         />
 
         {error && (
