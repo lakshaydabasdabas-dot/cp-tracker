@@ -1,0 +1,13 @@
+{
+  "name": "cp-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "seed:mongo": "node scripts/seed_mongo.mjs"
+  },
+  "dependencies": {
+    "mongodb": "^6.15.0"
+  }
+}
