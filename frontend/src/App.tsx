@@ -211,12 +211,16 @@ export default function App() {
       setRegStatus({ text: 'Display name is required.', err: true });
       return;
     }
+    if (!/^\d{8}$/.test(body.pin || '')) {
+      setRegStatus({ text: 'Enter an 8-digit numeric PIN (0-9 only).', err: true });
+      return;
+    }
     if (!HANDLE_FIELDS.some((k) => body[k])) {
       setRegStatus({ text: 'Enter at least one platform handle.', err: true });
       return;
     }
     setSubmitting(true);
-    setRegStatus({ text: 'Verifying handles against live platforms...' });
+    setRegStatus({ text: 'Verifying PIN and handles against live platforms...' });
     try {
       const res = await fetch('/api/register', {
         method: 'POST',
@@ -234,7 +238,14 @@ export default function App() {
       form.reset();
       setRegStatus({ text: '' });
       setModalOpen(false);
-      showToast(`Registered ${body.name}. Syncing leaderboard...`);
+      if (out?.action === 'updated') {
+        const added = Array.isArray(out.added) && out.added.length ? out.added.join(', ') : 'new platform';
+        showToast(`Added ${added} to ${body.name}. Syncing leaderboard...`);
+      } else if (out?.action === 'unchanged') {
+        showToast(`Those handles are already linked to ${body.name}.`);
+      } else {
+        showToast(`Registered ${body.name}. Syncing leaderboard...`);
+      }
       loadDashboard(weeksAgo);
     } catch {
       setRegStatus({ text: 'Network error while verifying handles. Please try again.', err: true });
@@ -344,6 +355,28 @@ export default function App() {
             <form onSubmit={handleRegister} aria-describedby={regStatus.text ? 'reg-status' : undefined} className="space-y-2.5">
               <label htmlFor="reg-name" className="sr-only">Unique Username or Display Name</label>
               <input id="reg-name" name="name" placeholder="Unique Username / Display Name *" required maxLength={80} className="w-full px-3 py-2.5 rounded-xl bg-[#06070A] border border-slate-800 text-sm text-white" />
+              <div>
+                <label htmlFor="reg-pin" className="sr-only">8-Digit Edit PIN</label>
+                <input
+                  id="reg-pin"
+                  name="pin"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]{8}"
+                  minLength={8}
+                  maxLength={8}
+                  autoComplete="new-password"
+                  required
+                  placeholder="8-Digit PIN (remember to add platforms later) *"
+                  onInput={(e) => {
+                    e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '').slice(0, 8);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#06070A] border border-slate-800 text-sm font-mono tracking-[0.2em] text-white"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  8 digits. Enter your existing username + same PIN later to link more platforms safely.
+                </p>
+              </div>
               <label htmlFor="reg-codeforces" className="sr-only">Codeforces handle</label>
               <input id="reg-codeforces" name="codeforces" placeholder="Codeforces handle" maxLength={80} className="w-full px-3 py-2.5 rounded-xl bg-[#06070A] border border-slate-800 text-sm text-white" />
               <label htmlFor="reg-leetcode" className="sr-only">LeetCode username</label>

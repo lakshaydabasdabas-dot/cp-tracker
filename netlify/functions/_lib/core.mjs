@@ -553,7 +553,7 @@ export async function getDashboard(weeksAgo = 0) {
   const [rawPeople, rawWeekRows, lastAgg] = await Promise.all([
     db
       .collection('people')
-      .find({}, { projection: { _id: 0, profile_json: 0 } })
+      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0 } })
       .sort({ id: -1 })
       .toArray(),
     db

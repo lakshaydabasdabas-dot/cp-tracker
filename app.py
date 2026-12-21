@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import mimetypes
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -33,6 +36,9 @@ PLATFORM_LABELS = {
     "hackerrank": "HackerRank",
 }
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+PIN_RE = re.compile(r"^\d{8}$")
+MAX_PIN_FAILS = 5
+PIN_LOCK_SEC = 15 * 60
 MAX_BODY_BYTES = 16384
 MAX_HTTP_BYTES = 5 * 1024 * 1024
 MAX_NAME_LEN = 80
@@ -105,6 +111,12 @@ def init_db() -> None:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(people)").fetchall()}
         if "profile_json" not in cols:
             conn.execute("ALTER TABLE people ADD COLUMN profile_json TEXT DEFAULT '{}'")
+        if "pin_hash" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN pin_hash TEXT DEFAULT ''")
+        if "pin_fails" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN pin_fails INTEGER DEFAULT 0")
+        if "pin_locked_until" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN pin_locked_until INTEGER DEFAULT 0")
         for plat in PLATFORMS:
             conn.execute(
                 f"CREATE UNIQUE INDEX IF NOT EXISTS idx_people_{plat}_nocase "
@@ -114,6 +126,22 @@ def init_db() -> None:
 
 def _log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+def _hash_pin(pin: str) -> str:
+    salt = secrets.token_hex(16)
+    derived = hashlib.scrypt(pin.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32).hex()
+    return f"scrypt${salt}${derived}"
+
+
+def _verify_pin(pin: str, stored: str | None) -> bool:
+    if not stored or not isinstance(stored, str):
+        return False
+    parts = stored.split("$")
+    if len(parts) != 3 or parts[0] != "scrypt":
+        return False
+    derived = hashlib.scrypt(pin.encode("utf-8"), salt=parts[1].encode("utf-8"), n=16384, r=8, p=1, dklen=32).hex()
+    return hmac.compare_digest(derived, parts[2])
 
 
 def _quote_handle(handle: str) -> str:
@@ -879,6 +907,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"error": f"Display Name must be at most {MAX_NAME_LEN} characters."}, 400)
                 return
 
+            raw_pin = body.get("pin", "")
+            if not isinstance(raw_pin, str) or not PIN_RE.fullmatch(raw_pin.strip()):
+                self._send_json({"error": "An 8-digit numeric PIN (0-9 only) is required."}, 400)
+                return
+            pin = raw_pin.strip()
+
             handles: dict[str, str] = {}
             for plat in PLATFORMS:
                 raw_h = body.get(plat, "")
@@ -902,13 +936,111 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             with _db() as conn:
-                dup_name = conn.execute(
-                    "SELECT name FROM people WHERE LOWER(name) = LOWER(?)",
+                existing = conn.execute(
+                    "SELECT * FROM people WHERE LOWER(name) = LOWER(?)",
                     (name,),
                 ).fetchone()
-                if dup_name:
-                    self._send_json({"error": f"Username '{dup_name[0]}' is already taken. Choose a unique name."}, 409)
+
+            if existing is not None:
+                # Existing account: verify 8-digit PIN and allow add-only links.
+                stored_hash = existing["pin_hash"] if "pin_hash" in existing.keys() else ""
+                if not stored_hash:
+                    self._send_json(
+                        {"error": f"Username '{existing['name']}' has no Edit PIN set yet. Contact the admin to set your PIN before linking more platforms."},
+                        409,
+                    )
                     return
+                now_ts = int(time.time())
+                locked_until = int(existing["pin_locked_until"] or 0) if "pin_locked_until" in existing.keys() else 0
+                if locked_until > now_ts:
+                    retry_after = max(1, locked_until - now_ts)
+                    self._send_json(
+                        {"error": f"Too many incorrect PIN attempts for '{existing['name']}'. Try again in {(retry_after + 59) // 60} min."},
+                        429,
+                        extra_headers={"Retry-After": str(retry_after)},
+                    )
+                    return
+                if not _verify_pin(pin, stored_hash):
+                    fails = (int(existing["pin_fails"] or 0) if "pin_fails" in existing.keys() else 0) + 1
+                    with _db() as conn:
+                        if fails >= MAX_PIN_FAILS:
+                            conn.execute(
+                                "UPDATE people SET pin_fails = 0, pin_locked_until = ? WHERE id = ?",
+                                (now_ts + PIN_LOCK_SEC, existing["id"]),
+                            )
+                        else:
+                            conn.execute("UPDATE people SET pin_fails = ? WHERE id = ?", (fails, existing["id"]))
+                    self._send_json({"error": f"Incorrect 8-digit PIN for '{existing['name']}'."}, 403)
+                    return
+                with _db() as conn:
+                    conn.execute("UPDATE people SET pin_fails = 0, pin_locked_until = 0 WHERE id = ?", (existing["id"],))
+                    to_add: dict[str, str] = {}
+                    for plat, h in handles.items():
+                        if not h:
+                            continue
+                        cur_h = (existing[plat] or "").strip()
+                        if cur_h:
+                            if cur_h.lower() == h.lower():
+                                continue
+                            self._send_json(
+                                {"error": f"{PLATFORM_LABELS[plat]} is already linked to '{cur_h}' on '{existing['name']}'."},
+                                409,
+                            )
+                            return
+                        dup = conn.execute(
+                            f"SELECT name FROM people WHERE LOWER({plat}) = LOWER(?) AND id != ?",
+                            (h, existing["id"]),
+                        ).fetchone()
+                        if dup:
+                            self._send_json({"error": f"{PLATFORM_LABELS[plat]} handle '{h}' is already registered under {dup[0]}."}, 409)
+                            return
+                        to_add[plat] = h
+
+                if not to_add:
+                    self._send_json({"id": existing["id"], "action": "unchanged", "added": [], "synced": 0, "errors": []}, 200)
+                    return
+
+                invalid: list[str] = []
+                upstream_err: list[str] = []
+                for plat, h in to_add.items():
+                    status = verify_handle(plat, h)
+                    if status == "not_found":
+                        invalid.append(f"{PLATFORM_LABELS[plat]}:{h}")
+                    elif status == "upstream_error":
+                        upstream_err.append(f"{PLATFORM_LABELS[plat]}:{h}")
+                if upstream_err:
+                    self._send_json(
+                        {"error": f"Unable to verify handle right now (platform unavailable or rate-limited): {', '.join(upstream_err)}"},
+                        503,
+                    )
+                    return
+                if invalid:
+                    self._send_json({"error": f"ID not found on platform: {', '.join(invalid)}"}, 400)
+                    return
+
+                try:
+                    cols_sql = ", ".join(f"{plat} = ?" for plat in to_add)
+                    vals = [*to_add.values(), existing["id"]]
+                    with _db() as conn:
+                        conn.execute(f"UPDATE people SET {cols_sql} WHERE id = ?", vals)
+                except sqlite3.IntegrityError:
+                    self._send_json({"error": "One of the platform handles is already registered."}, 409)
+                    return
+
+                res = sync_all(existing["id"])
+                self._send_json(
+                    {
+                        "id": existing["id"],
+                        "action": "updated",
+                        "added": [PLATFORM_LABELS[p] for p in to_add],
+                        "synced": res["synced"],
+                        "errors": [e.split(": ", 1)[0] + ": sync failed" for e in res["errors"]],
+                    },
+                    200,
+                )
+                return
+
+            with _db() as conn:
                 for plat, h in handles.items():
                     if h:
                         dup = conn.execute(
@@ -919,8 +1051,8 @@ class Handler(BaseHTTPRequestHandler):
                             self._send_json({"error": f"{PLATFORM_LABELS[plat]} handle '{h}' is already registered under {dup[0]}."}, 409)
                             return
 
-            invalid: list[str] = []
-            upstream_err: list[str] = []
+            invalid = []
+            upstream_err = []
             for plat, h in handles.items():
                 if not h:
                     continue
@@ -942,8 +1074,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with _db() as conn:
                     cur = conn.execute(
-                        "INSERT INTO people (name, codeforces, leetcode, codechef, atcoder, hackerrank) VALUES (?, ?, ?, ?, ?, ?)",
-                        (name, handles["codeforces"], handles["leetcode"], handles["codechef"], handles["atcoder"], handles["hackerrank"]),
+                        "INSERT INTO people (name, pin_hash, codeforces, leetcode, codechef, atcoder, hackerrank) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (name, _hash_pin(pin), handles["codeforces"], handles["leetcode"], handles["codechef"], handles["atcoder"], handles["hackerrank"]),
                     )
                     pid = cur.lastrowid
             except sqlite3.IntegrityError:
@@ -951,7 +1083,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             res = sync_all(pid)
-            self._send_json({"id": pid, "synced": res["synced"], "errors": [e.split(": ", 1)[0] + ": sync failed" for e in res["errors"]]}, 201)
+            self._send_json({"id": pid, "action": "created", "synced": res["synced"], "errors": [e.split(": ", 1)[0] + ": sync failed" for e in res["errors"]]}, 201)
             return
 
         # POST /api/sync with cooldown

@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { getDb, nextPersonId } from './_lib/db.mjs';
 import {
   getDashboard,
@@ -13,6 +14,25 @@ import {
   syncAll,
   verifyHandle,
 } from './_lib/core.mjs';
+
+const PIN_RE = /^\d{8}$/;
+const MAX_PIN_FAILS = 5;
+const PIN_LOCK_MS = 15 * 60 * 1000;
+
+function hashPin(pin) {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(pin, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPin(pin, stored) {
+  if (typeof stored !== 'string') return false;
+  const parts = stored.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const derived = scryptSync(pin, parts[1], 32);
+  const expected = Buffer.from(parts[2], 'hex');
+  return expected.length === derived.length && timingSafeEqual(derived, expected);
+}
 
 const SECURITY_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -108,6 +128,12 @@ export default async function handler(req) {
           return json({ error: `Display Name must be at most ${MAX_NAME_LEN} characters.` }, 400);
         }
 
+        const rawPin = body.pin ?? '';
+        if (typeof rawPin !== 'string' || !PIN_RE.test(rawPin.trim())) {
+          return json({ error: 'An 8-digit numeric PIN (0-9 only) is required.' }, 400);
+        }
+        const pin = rawPin.trim();
+
         const handles = {};
         for (const plat of PLATFORMS) {
           const rawH = body[plat] ?? '';
@@ -130,10 +156,108 @@ export default async function handler(req) {
         const db = await getDb();
         const peopleCol = db.collection('people');
         const nameLc = name.toLowerCase();
-        const dupName = await peopleCol.findOne({ name_lc: nameLc }, { projection: { name: 1 } });
-        if (dupName) {
-          return json({ error: `Username '${dupName.name}' is already taken. Choose a unique name.` }, 409);
+        const existing = await peopleCol.findOne({ name_lc: nameLc });
+
+        if (existing) {
+          // Existing account: require valid 8-digit PIN and allow add-only platform links.
+          if (!existing.pin_hash) {
+            return json(
+              { error: `Username '${existing.name}' has no Edit PIN set yet. Contact the admin to set your PIN before linking more platforms.` },
+              409
+            );
+          }
+          const nowMs = Date.now();
+          if (existing.pin_locked_until && existing.pin_locked_until > nowMs) {
+            const retryAfter = Math.max(1, Math.ceil((existing.pin_locked_until - nowMs) / 1000));
+            return json(
+              { error: `Too many incorrect PIN attempts for '${existing.name}'. Try again in ${Math.ceil(retryAfter / 60)} min.` },
+              429,
+              { 'Retry-After': String(retryAfter) }
+            );
+          }
+          if (!verifyPin(pin, existing.pin_hash)) {
+            const fails = (Number(existing.pin_fails) || 0) + 1;
+            const update = fails >= MAX_PIN_FAILS
+              ? { $set: { pin_fails: 0, pin_locked_until: nowMs + PIN_LOCK_MS } }
+              : { $set: { pin_fails: fails } };
+            await peopleCol.updateOne({ id: existing.id }, update);
+            return json({ error: `Incorrect 8-digit PIN for '${existing.name}'.` }, 403);
+          }
+          if (existing.pin_fails || existing.pin_locked_until) {
+            await peopleCol.updateOne({ id: existing.id }, { $set: { pin_fails: 0, pin_locked_until: 0 } });
+          }
+
+          const toAdd = {};
+          for (const plat of PLATFORMS) {
+            const h = handles[plat];
+            if (!h) continue;
+            const cur = String(existing[plat] || '').trim();
+            if (cur) {
+              if (cur.toLowerCase() === h.toLowerCase()) continue;
+              return json(
+                { error: `${PLATFORM_LABELS[plat]} is already linked to '${cur}' on '${existing.name}'.` },
+                409
+              );
+            }
+            const dup = await peopleCol.findOne(
+              { [`${plat}_lc`]: h.toLowerCase(), id: { $ne: existing.id } },
+              { projection: { name: 1 } }
+            );
+            if (dup) {
+              return json({ error: `${PLATFORM_LABELS[plat]} handle '${h}' is already registered under ${dup.name}.` }, 409);
+            }
+            toAdd[plat] = h;
+          }
+
+          const addKeys = Object.keys(toAdd);
+          if (addKeys.length === 0) {
+            return json({ id: existing.id, action: 'unchanged', added: [], synced: 0, errors: [] }, 200);
+          }
+
+          const invalid = [];
+          const upstreamErr = [];
+          for (const plat of addKeys) {
+            const status = await verifyHandle(plat, toAdd[plat]);
+            if (status === 'not_found') invalid.push(`${PLATFORM_LABELS[plat]}:${toAdd[plat]}`);
+            else if (status === 'upstream_error') upstreamErr.push(`${PLATFORM_LABELS[plat]}:${toAdd[plat]}`);
+          }
+          if (upstreamErr.length > 0) {
+            return json(
+              { error: `Unable to verify handle right now (platform unavailable or rate-limited): ${upstreamErr.join(', ')}` },
+              503
+            );
+          }
+          if (invalid.length > 0) {
+            return json({ error: `ID not found on platform: ${invalid.join(', ')}` }, 400);
+          }
+
+          const setFields = {};
+          for (const plat of addKeys) {
+            setFields[plat] = toAdd[plat];
+            setFields[`${plat}_lc`] = toAdd[plat].toLowerCase();
+          }
+          try {
+            await peopleCol.updateOne({ id: existing.id }, { $set: setFields });
+          } catch (err) {
+            if (err && err.code === 11000) {
+              return json({ error: 'One of the platform handles is already registered.' }, 409);
+            }
+            throw err;
+          }
+
+          const res = await syncAll(existing.id);
+          return json(
+            {
+              id: existing.id,
+              action: 'updated',
+              added: addKeys.map((p) => PLATFORM_LABELS[p]),
+              synced: res.synced,
+              errors: res.errors.map((e) => e.split(': ', 1)[0] + ': sync failed'),
+            },
+            200
+          );
         }
+
         for (const plat of PLATFORMS) {
           const h = handles[plat];
           if (!h) continue;
@@ -169,6 +293,9 @@ export default async function handler(req) {
           member_id: null,
           name,
           name_lc: nameLc,
+          pin_hash: hashPin(pin),
+          pin_fails: 0,
+          pin_locked_until: 0,
           profile_json: {},
           created_at: nowStr,
         };
@@ -189,6 +316,7 @@ export default async function handler(req) {
         return json(
           {
             id: pid,
+            action: 'created',
             synced: res.synced,
             errors: res.errors.map((e) => e.split(': ', 1)[0] + ': sync failed'),
           },
