@@ -284,8 +284,8 @@ export default function COMP019ExperimentalNavigationHero({
         }}
         className={
           isScrollMode
-            ? 'sticky top-0 h-screen min-h-[600px] w-full flex flex-col items-center justify-center overflow-hidden py-8 px-6'
-            : 'relative min-h-[700px] w-full flex flex-col items-center justify-center py-14 px-6'
+            ? 'sticky top-0 h-screen min-h-[600px] w-full flex flex-col items-center justify-center overflow-y-auto lg:overflow-hidden overflow-x-clip py-8 px-4 sm:px-6'
+            : 'relative min-h-[700px] w-full flex flex-col items-center justify-center overflow-x-clip py-14 px-4 sm:px-6'
         }
       >
       <div
@@ -318,7 +318,7 @@ export default function COMP019ExperimentalNavigationHero({
         </p>
         <h1
           onClick={() => onSelectItem?.(safeActiveIdx)}
-          className={`text-5xl md:text-8xl font-black tracking-tighter leading-none transition-colors duration-500 ${onSelectItem ? 'cursor-pointer' : ''}`}
+          className={`text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-black tracking-tighter leading-none break-words max-w-full transition-colors duration-500 ${onSelectItem ? 'cursor-pointer' : ''}`}
           style={{ color: item.color }}
         >
           {item.label}
@@ -330,7 +330,7 @@ export default function COMP019ExperimentalNavigationHero({
 
       <nav
         aria-label="Top problem solvers"
-        className="relative z-10 mt-8 w-[300px] h-[300px] md:w-[340px] md:h-[340px] rounded-full border border-white/15 bg-[#111322]/65 backdrop-blur-md flex items-center justify-center"
+        className="relative z-10 mt-8 w-[264px] h-[264px] sm:w-[320px] sm:h-[320px] md:w-[340px] md:h-[340px] rounded-full border border-white/15 bg-[#111322]/65 backdrop-blur-md flex items-center justify-center shrink-0"
         style={isScrollMode && !reducedMotion ? { transform: `rotate(${orbitAngle}deg)` } : undefined}
       >
         {/* Center coordinate marker */}

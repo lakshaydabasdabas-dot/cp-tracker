@@ -242,7 +242,7 @@ export function COMP121_SwissInternationalDataViz({
     <section
       id={id}
       ref={hostRef}
-      className={`relative w-full min-h-screen bg-[#f5f3ee] text-[#111111] overflow-hidden flex flex-col justify-between ${className ?? ''}`}
+      className={`relative w-full min-h-screen bg-[#f5f3ee] text-[#111111] overflow-x-clip flex flex-col justify-between ${className ?? ''}`}
       aria-label={ariaLabel}
       role="region"
       data-preview-ready={ready ? 'true' : 'false'}
@@ -251,9 +251,9 @@ export function COMP121_SwissInternationalDataViz({
 
       {/* Top Swiss Modular Rule Bar */}
       <div
-        className={`relative z-10 border-b border-[#111111]/20 px-6 md:pl-10 ${
-          isPrivate ? 'pt-14 sm:pt-4 pr-6 sm:pr-48' : 'py-4 md:pr-10'
-        } pb-4 flex flex-wrap items-center justify-between gap-4 bg-[#f5f3ee]/65 backdrop-blur-[2px] pointer-events-none`}
+        className={`relative z-10 border-b border-[#111111]/20 px-4 sm:px-6 md:pl-10 ${
+          isPrivate ? 'pt-14 sm:pt-4 pr-4 sm:pr-48' : 'py-4 md:pr-10'
+        } pb-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4 bg-[#f5f3ee]/65 backdrop-blur-[2px] pointer-events-none`}
       >
         <div className="flex items-center gap-3 font-mono text-[11px] font-bold tracking-[0.2em] uppercase">
           <span className="inline-block w-2.5 h-2.5 bg-[#ff3b00]" aria-hidden="true" />
@@ -287,11 +287,11 @@ export function COMP121_SwissInternationalDataViz({
           {topSlot}
         </div>
       )}
-      <div className="relative z-10 w-full px-6 md:px-10 py-10 grid grid-cols-12 gap-8 items-start pointer-events-none">
-        <div className="col-span-12 lg:col-span-7">
+      <div className="relative z-10 w-full px-4 sm:px-6 md:px-10 py-8 sm:py-10 grid grid-cols-12 gap-6 sm:gap-8 items-start pointer-events-none">
+        <div className="col-span-12 lg:col-span-7 min-w-0">
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#ff3b00] font-bold mb-3">{eyebrow}</p>
           <h2
-            className="text-[clamp(2.4rem,5vw,4.25rem)] font-black tracking-tight leading-[0.94] mb-5"
+            className="text-[clamp(1.9rem,5vw,4.25rem)] font-black tracking-tight leading-[0.94] mb-5 break-words"
             style={{ fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif', letterSpacing: '-0.04em' }}
           >
             {titleTop}
@@ -336,7 +336,7 @@ export function COMP121_SwissInternationalDataViz({
         </div>
 
         {/* Interactive Metric Modules (2x2 for 4 bands, 2+2+1 for 5 bands) */}
-        <div className="col-span-12 lg:col-span-5 grid grid-cols-2 gap-4 pointer-events-auto">
+        <div className="col-span-12 lg:col-span-5 grid grid-cols-2 gap-3 sm:gap-4 pointer-events-auto min-w-0">
           {safeBands.map((band, i) => {
             const val = band.series[mode];
             const selected = i === safeIdx;
@@ -348,7 +348,7 @@ export function COMP121_SwissInternationalDataViz({
                 onClick={() => setSelectedIdx(i)}
                 aria-pressed={selected}
                 aria-label={`${band.label}, value ${val} ${modeLabels[mode]}`}
-                className={`${spanFull ? 'col-span-2' : ''} text-left p-5 border-2 transition-all duration-200 flex flex-col justify-between min-h-[144px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b00] ${
+                className={`${spanFull ? 'col-span-2' : ''} min-w-0 text-left p-3.5 sm:p-5 border-2 transition-all duration-200 flex flex-col justify-between min-h-[132px] sm:min-h-[144px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b00] ${
                   selected
                     ? 'border-[#111111] bg-[#ff3b00] text-[#f5f3ee] shadow-[6px_6px_0px_#111111] -translate-x-0.5 -translate-y-0.5'
                     : 'border-[#111111] bg-[#f5f3ee]/68 backdrop-blur-[2px] text-[#111111] hover:bg-[#ff3b00]/10'
@@ -366,8 +366,8 @@ export function COMP121_SwissInternationalDataViz({
                     {band.delta}
                   </span>
                 </div>
-                <div className="my-3">
-                  <div className={`text-4xl font-black leading-none tabular-nums ${selected ? 'text-[#f5f3ee]' : 'text-[#ff3b00]'}`}>
+                <div className="my-2 sm:my-3">
+                  <div className={`text-3xl sm:text-4xl font-black leading-none tabular-nums ${selected ? 'text-[#f5f3ee]' : 'text-[#ff3b00]'}`}>
                     {val}
                   </div>
                   <div

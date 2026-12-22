@@ -331,7 +331,7 @@ export default function GodLevelProbe({
           disabled={isLoading || isError || isEmpty}
           aria-busy={isLoading || undefined}
           aria-label={label}
-          className="relative inline-flex items-center justify-center gap-3 min-w-[260px] md:min-w-[320px] px-9 py-5 rounded-full border-2 bg-[#09101a]/85 backdrop-blur-md font-mono font-bold text-sm md:text-base tracking-[0.22em] uppercase select-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#34d399] focus:ring-offset-4 focus:ring-offset-[#070b12]"
+          className="relative inline-flex items-center justify-center gap-3 min-w-[220px] sm:min-w-[260px] md:min-w-[320px] px-7 sm:px-9 py-4 sm:py-5 rounded-full border-2 bg-[#09101a]/85 backdrop-blur-md font-mono font-bold text-sm md:text-base tracking-[0.22em] uppercase select-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#34d399] focus:ring-offset-4 focus:ring-offset-[#070b12]"
           style={{
             borderColor: meta.color,
             color: '#f8fafc',

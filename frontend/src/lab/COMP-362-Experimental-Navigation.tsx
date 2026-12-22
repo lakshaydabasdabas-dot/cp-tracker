@@ -439,7 +439,8 @@ function OrbitalNav({
     return () => window.removeEventListener('keydown', onKey);
   }, [activeNavItems.length]);
 
-  const isMobile = size.width < 768;
+  const isMobile = size.width < 1024;
+  const isPhone = size.width < 640;
   const activeItem = activeNavItems[Math.min(activeIndex, activeNavItems.length - 1)] ?? activeNavItems[0];
 
   return (
@@ -461,7 +462,7 @@ function OrbitalNav({
       aria-label={eyebrow}
       role="navigation"
     >
-      <div className={`relative w-full flex flex-col justify-between ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto md:overflow-hidden' : 'min-h-[700px]'}`}>
+      <div className={`relative w-full flex flex-col justify-between ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto lg:overflow-hidden overflow-x-clip' : 'min-h-[700px] overflow-x-clip'}`}>
       {/* SVG turbulence filter */}
       <svg
         width="0"
@@ -486,9 +487,9 @@ function OrbitalNav({
       />
 
       {/* Main layout over WebGL stage */}
-      <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-6 md:px-10 py-10 grid grid-cols-1 md:grid-cols-12 items-center gap-8">
+      <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10 grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8">
         {/* Left: Swiss index rail */}
-        <div className="hidden md:flex md:col-span-3 flex-col gap-3">
+        <div className="hidden lg:flex lg:col-span-3 flex-col gap-3">
           <span className="text-[10px] uppercase tracking-[0.3em] text-[#00ffcc] font-mono">
             {eyebrow}
           </span>
@@ -522,8 +523,8 @@ function OrbitalNav({
         </div>
 
         {/* Center: orbital ring controls */}
-        <div className="md:col-span-5 flex items-center justify-center">
-          <div className="relative w-[300px] h-[300px] md:w-[400px] md:h-[400px] flex items-center justify-center">
+        <div className="lg:col-span-5 flex items-center justify-center">
+          <div className="relative w-[264px] h-[264px] sm:w-[330px] sm:h-[330px] xl:w-[390px] xl:h-[390px] flex items-center justify-center shrink-0">
             {/* Subtle track circle */}
             <div
               className="absolute inset-8 rounded-full border border-[#00ffcc]/20 pointer-events-none"
@@ -542,7 +543,7 @@ function OrbitalNav({
                   item={item}
                   index={i}
                   total={activeNavItems.length}
-                  radius={isMobile ? 105 : RING_RADIUS}
+                  radius={isPhone ? 96 : isMobile ? 122 : size.width < 1280 ? 132 : RING_RADIUS}
                   ringRot={ringRot}
                   isActive={i === activeIndex}
                   isHovered={i === hoverIndex}
@@ -569,7 +570,7 @@ function OrbitalNav({
         </div>
 
         {/* Right: selected tier detail & actual users in this tier */}
-        <div className="md:col-span-4 flex flex-col">
+        <div className="lg:col-span-4 flex flex-col w-full min-w-0">
           <div className="relative overflow-hidden border-l-2 border-[#00ffcc]/60 bg-[#0b0f17]/85 backdrop-blur-md p-6">
             <span className="inline-block mb-3 px-2.5 py-0.5 rounded text-[10px] uppercase tracking-widest bg-[#00ffcc]/15 text-[#00ffcc] border border-[#00ffcc]/35 font-mono">
               TIER {activeItem.code} OF {String(activeNavItems.length).padStart(2, '0')}
@@ -624,7 +625,7 @@ function OrbitalNav({
               {activeIndex + 1} / {activeNavItems.length}
             </span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-1">
             {activeNavItems.map((item, i) => {
               const isActive = i === activeIndex;
               return (
@@ -634,7 +635,7 @@ function OrbitalNav({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveIndex(i)}
-                  className={`flex-1 flex flex-col items-center justify-center gap-1 px-2 py-2 rounded-lg border text-[10px] font-medium uppercase tracking-wider cursor-pointer transition-all ${
+                  className={`flex-1 min-w-[76px] shrink-0 flex flex-col items-center justify-center gap-1 px-2 py-2 rounded-lg border text-[10px] font-medium uppercase tracking-wider cursor-pointer transition-all whitespace-nowrap ${
                     isActive
                       ? 'bg-[#00ffcc] text-[#050507] border-[#00ffcc]'
                       : 'border-white/15 text-slate-300 hover:bg-white/5'

@@ -1,7 +1,11 @@
 @import "tailwindcss";
 
 @layer base {
-  html {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
     background: #06070A;
     color: #f1f5f9;
     font-variant-numeric: tabular-nums;

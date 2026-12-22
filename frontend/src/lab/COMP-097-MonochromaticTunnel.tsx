@@ -481,7 +481,7 @@ export function COMP_097_MonochromaticTunnel(props: COMP_097_MonochromaticTunnel
       {/* Full-screen sticky tunnel stage */}
       <div
         ref={stageRef}
-        className="sticky top-0 z-0 h-screen min-h-[600px] w-full overflow-y-auto md:overflow-hidden flex flex-col justify-between p-5 sm:p-8 lg:p-10"
+        className="sticky top-0 z-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip flex flex-col justify-between p-4 sm:p-8 lg:p-10"
       >
         {/* Top Masthead + Speed modes */}
         <header className="relative z-20 flex flex-wrap items-start justify-between gap-4 pointer-events-none">

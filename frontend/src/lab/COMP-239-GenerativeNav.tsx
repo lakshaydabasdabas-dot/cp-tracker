@@ -90,6 +90,8 @@ function GenerativeField({
       const fragmentShader = `
         uniform float uTime;
         uniform vec2 uMouse;
+        uniform vec2 uTrail;
+        uniform float uEnergy;
         uniform vec2 uResolution;
         uniform float uMode;
         varying vec2 vUv;
@@ -111,35 +113,82 @@ function GenerativeField({
           return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
         }
 
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.52;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 4; i++) {
+            v += a * valueNoise(p);
+            p = rot * p * 2.04 + vec2(11.3, 7.1);
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           float aspect = uResolution.x / max(1.0, uResolution.y);
           vec2 uv = (vUv - 0.5) * vec2(aspect, 1.0);
           vec2 m = (uMouse - 0.5) * vec2(aspect, 1.0);
-          float t = uTime * 0.55;
+          vec2 tr = (uTrail - 0.5) * vec2(aspect, 1.0);
+          float t = uTime * 0.65;
 
-          // Blend smooth coherent waves with cellular & harmonic interference
-          float n1 = valueNoise(uv * (3.2 + uMode * 0.4) + vec2(t * 0.4, -t * 0.3));
-          float n2 = valueNoise(uv * 6.5 - vec2(t * 0.25, t * 0.35) + n1 * 1.4);
+          // Strong cursor gravity swirl distorting the entire purple/obsidian field
+          vec2 toM = uv - m;
+          float distM = length(toM);
+          float pull = exp(-distM * 1.45) * (0.48 + 0.35 * uEnergy);
+          float ang = pull * 3.8;
+          mat2 swirl = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+          vec2 warpedUv = m + swirl * toM;
 
-          float distMouse = length(uv - m);
-          float ripple = sin(distMouse * (10.0 + uMode * 2.5) - t * 2.5) * exp(-distMouse * 1.8);
+          // Heavy 4-octave domain-warped liquid plasma
+          vec2 q = vec2(
+            fbm(warpedUv * 2.2 + vec2(t * 0.32, -t * 0.24)),
+            fbm(warpedUv * 2.2 + vec2(-t * 0.28, t * 0.36) + vec2(5.2, 1.3))
+          );
+          float n = fbm(warpedUv * (2.6 + uMode * 0.28) + q * 2.15 + vec2(0.0, t * 0.18));
+          float ridge = pow(1.0 - abs(n * 2.0 - 1.0), 1.8);
 
-          float lattice = sin(uv.x * (8.0 + uMode * 2.0) + t) * cos(uv.y * (8.0 + uMode * 2.0) - t);
-          float field = mix(n2, 0.5 + 0.5 * lattice, clamp(uMode / 4.0, 0.0, 0.75)) + ripple * 0.28;
+          // Dominant concentric cursor shockwaves + trailing plasma wake
+          float wave = sin(distM * (18.0 + uMode * 2.0) - t * 5.2) * exp(-distM * 1.35);
+          float wave2 = sin(distM * 30.0 - t * 7.8) * exp(-distM * 2.4) * 0.5;
+          float distTr = length(uv - tr);
+          float wake = exp(-distTr * 2.6) * (0.55 + 0.65 * uEnergy);
 
-          vec3 deep = vec3(0.031, 0.035, 0.086);
-          vec3 cerulean = vec3(0.220, 0.741, 0.973);
-          vec3 violet = vec3(0.659, 0.333, 0.969);
-          vec3 rose = vec3(0.957, 0.447, 0.714);
+          // Subtle platform-mode harmonic lattice
+          float lattice = sin(warpedUv.x * (9.0 + uMode * 1.5) + t * 1.2) * cos(warpedUv.y * (9.0 + uMode * 1.5) - t);
+          float field = mix(n + ridge * 0.48, 0.5 + 0.5 * lattice, clamp(uMode * 0.12, 0.0, 0.38)) + (wave + wave2) * (0.34 + 0.18 * uEnergy);
 
-          vec3 col = mix(deep, violet, smoothstep(0.18, 0.72, field));
-          col = mix(col, cerulean, smoothstep(0.55, 0.92, field + 0.12 * sin(uMode + t)));
-          col += rose * smoothstep(0.75, 1.05, field + ripple * 0.5) * 0.55;
+          // Deep velvet-black & royal-purple base with dominant electric-violet cursor vortex
+          vec3 obsidian = vec3(0.010, 0.004, 0.028);
+          vec3 deepPurple = vec3(0.11, 0.015, 0.25);
+          vec3 electricViolet = vec3(0.46, 0.10, 0.88);
+          vec3 neonFuchsia = vec3(0.82, 0.12, 0.64);
+          vec3 cyanSpark = vec3(0.16, 0.72, 1.0);
 
-          // Subtle contour isolines
-          float contour = abs(fract(field * 6.0) - 0.5);
+          vec3 col = mix(obsidian, deepPurple, smoothstep(0.28, 0.68, field));
+          col = mix(col, electricViolet, smoothstep(0.60, 0.92, field + ridge * 0.26));
+          col += neonFuchsia * smoothstep(0.84, 1.15, field + max(0.0, wave) * 0.45) * 0.42;
+
+          // Glowing liquid contour veins
+          float contour = abs(fract(field * 5.0) - 0.5);
           float line = 1.0 - smoothstep(0.0, 0.045, contour);
-          col += vec3(0.75, 0.92, 1.0) * line * 0.16;
+          col += mix(electricViolet, cyanSpark, clamp(uMode * 0.2 + 0.15, 0.0, 1.0)) * line * (0.42 + 0.3 * pull);
+
+          // Scale cursor halo against min dimension so portrait phone/iPad keep dark obsidian borders
+          vec2 dNorm = vec2((vUv.x - uMouse.x) * aspect, vUv.y - uMouse.y);
+          float dScaled = length(dNorm);
+          float halo = exp(-dScaled * 3.1) * (0.58 + 0.34 * uEnergy);
+          float ring = exp(-pow(dScaled - (0.19 + 0.06 * sin(t * 2.5)), 2.0) * 52.0) * (0.72 + 0.42 * uEnergy);
+          float dTrScaled = length(vec2((vUv.x - uTrail.x) * aspect, vUv.y - uTrail.y));
+          float wakeScaled = exp(-dTrScaled * 3.8) * (0.42 + 0.48 * uEnergy);
+          col += electricViolet * halo * 0.62;
+          col += neonFuchsia * (ring * 0.72 + wakeScaled * 0.42);
+          col += cyanSpark * exp(-dScaled * 8.5) * (0.52 + 0.40 * uEnergy);
+
+          // Strong aspect-independent obsidian edge vignette
+          float vig = 1.0 - smoothstep(0.32, 0.88, length(vUv - 0.5));
+          col *= mix(0.28, 0.94, vig);
+          col = min(col, vec3(0.76, 0.32, 0.92));
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -148,6 +197,8 @@ function GenerativeField({
       const uniforms = {
         uTime: { value: 0 },
         uMouse: { value: new THREE.Vector2(0.5, 0.5) },
+        uTrail: { value: new THREE.Vector2(0.5, 0.5) },
+        uEnergy: { value: 0.25 },
         uResolution: { value: new THREE.Vector2(w, h) },
         uMode: { value: 0 },
       };
@@ -158,21 +209,38 @@ function GenerativeField({
         uniforms,
       });
 
-      // <----INSERT YOUR SHADER / VISUAL EFFECT----->
       geo = new THREE.PlaneGeometry(2, 2);
       const mesh = new THREE.Mesh(geo, material);
       scene.add(mesh);
 
       const targetPointer = new THREE.Vector2(0.5, 0.5);
-      const onMove = (e: MouseEvent) => {
+      let cursorEnergy = 0.25;
+      let lastPointerX = 0.5;
+      let lastPointerY = 0.5;
+      let lastMoveAt = performance.now();
+
+      const updatePointer = (clientX: number, clientY: number) => {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) return;
-        targetPointer.set(
-          Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-          Math.min(1, Math.max(0, 1 - (e.clientY - r.top) / r.height))
-        );
+        const nx = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+        const ny = Math.min(1, Math.max(0, 1 - (clientY - r.top) / r.height));
+        const speed = Math.hypot(nx - lastPointerX, ny - lastPointerY);
+        cursorEnergy = Math.min(1.4, Math.max(cursorEnergy, 0.45 + speed * 8.0));
+        lastPointerX = nx;
+        lastPointerY = ny;
+        lastMoveAt = performance.now();
+        targetPointer.set(nx, ny);
       };
-      el.addEventListener('mousemove', onMove);
+      const onPointerMove = (e: PointerEvent) => updatePointer(e.clientX, e.clientY);
+      const onMouseMove = (e: MouseEvent) => updatePointer(e.clientX, e.clientY);
+      const onTouchMove = (e: TouchEvent) => {
+        const touch = e.touches[0];
+        if (touch) updatePointer(touch.clientX, touch.clientY);
+      };
+      // Listen on window so the cursor shader keeps reacting right behind cards & tables
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('mousemove', onMouseMove, { passive: true });
+      window.addEventListener('touchmove', onTouchMove, { passive: true });
 
       const onResize = () => {
         if (disposed || !renderer) return;
@@ -190,9 +258,21 @@ function GenerativeField({
         const gl = renderer.getContext();
         if (gl && gl.isContextLost()) return;
 
-        uniforms.uTime.value = reduced ? 1.2 : (now - start) * 0.001;
-        uniforms.uMouse.value.lerp(targetPointer, 0.08);
-        uniforms.uMode.value += (modeRef.current - uniforms.uMode.value) * 0.08;
+        const elapsed = reduced ? 1.2 : (now - start) * 0.001;
+        // Gently orbit idle hotspot when user isn't moving the mouse so background always feels alive
+        if (!reduced && now - lastMoveAt > 3500) {
+          targetPointer.set(
+            0.5 + Math.cos(elapsed * 0.38) * 0.28,
+            0.5 + Math.sin(elapsed * 0.52) * 0.22
+          );
+        }
+        cursorEnergy += (0.28 - cursorEnergy) * 0.04;
+
+        uniforms.uTime.value = elapsed;
+        uniforms.uMouse.value.lerp(targetPointer, 0.14);
+        uniforms.uTrail.value.lerp(uniforms.uMouse.value, 0.055);
+        uniforms.uEnergy.value = cursorEnergy;
+        uniforms.uMode.value += (modeRef.current - uniforms.uMode.value) * 0.1;
 
         renderer.render(scene, camera);
         if (!reduced) {
@@ -206,7 +286,9 @@ function GenerativeField({
         disposed = true;
         cancelAnimationFrame(rafId);
         ro?.disconnect();
-        el.removeEventListener('mousemove', onMove);
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('touchmove', onTouchMove);
         window.removeEventListener('resize', onResize);
         geo?.dispose();
         material?.dispose();
@@ -366,7 +448,7 @@ function RatingGraph({
 
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-48 sm:h-56 rounded-xl border border-white/10 bg-black/35"
+        className="w-full h-48 sm:h-56 rounded-xl border border-white/12 bg-black/25"
         role="img"
         aria-label={`${label} rating graph`}
       >
@@ -504,7 +586,7 @@ export default function GenerativeNav({
     <nav
       aria-label="Platform breakdown"
       onKeyDown={handleKey}
-      className="relative min-h-screen w-full overflow-hidden bg-[#080916] text-[#f1f5f9] flex flex-col justify-between px-6 sm:px-10 py-8"
+      className="relative min-h-screen w-full overflow-x-clip bg-[#070411] text-[#f1f5f9] flex flex-col justify-between px-4 sm:px-8 lg:px-10 py-6 sm:py-8"
     >
       {/* Full-surface WebGL shader covering the entire screen edge-to-edge */}
       <GenerativeField modeIndex={activeIdx} reduced={reduced} />
@@ -559,8 +641,8 @@ export default function GenerativeNav({
                     borderColor: isActive ? p.accent : 'rgba(241,245,249,0.22)',
                     boxShadow: isActive ? `0 0 28px -8px ${p.accent}88` : 'none',
                   }}
-                  className={`group cursor-pointer text-left px-4 py-4 rounded-xl border backdrop-blur-md transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
-                    isActive ? 'bg-[#080916]/80 -translate-y-0.5' : 'bg-[#080916]/55 hover:bg-[#080916]/70'
+                  className={`group cursor-pointer text-left px-4 py-4 rounded-xl border backdrop-blur-[5px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                    isActive ? 'bg-[#070411]/66 -translate-y-0.5' : 'bg-[#070411]/46 hover:bg-[#070411]/58'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
@@ -589,7 +671,7 @@ export default function GenerativeNav({
           {/* Active Platform Readout + Merged Metadata & Contest History */}
           <main
             id="gen-detail"
-            className="rounded-2xl border border-white/15 bg-[#080916]/78 backdrop-blur-md p-6 sm:p-7 space-y-5"
+            className="rounded-2xl border border-purple-300/30 bg-[#06030f]/58 backdrop-blur-[6px] p-4 sm:p-6 lg:p-7 space-y-5 shadow-[0_24px_80px_-20px_rgba(124,58,237,0.45)]"
           >
             <div>
               <p className="font-mono text-[10px] tracking-[0.26em] uppercase mb-1" style={{ color: currentItem.accent }}>
@@ -608,14 +690,14 @@ export default function GenerativeNav({
                 <h3 className="text-[11px] font-mono uppercase tracking-[0.2em] mb-3 font-bold" style={{ color: currentItem.accent }}>
                   Profile Details
                 </h3>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-2 text-[11px] font-mono">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-2 text-[11px] font-mono">
                   {Object.entries(currentItem.metadata)
                     .filter(([field, val]) => !/avatar|photo|image|pic/i.test(field) && val !== null && val !== undefined && String(val).trim() !== '' && typeof val !== 'object')
                     .slice(0, 12)
                     .map(([field, val]) => (
                       <div key={field} className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1 min-w-0">
-                        <dt className="text-slate-400 truncate">{formatMetaLabel(field)}</dt>
-                        <dd className="text-slate-100 truncate text-right">{fmtMeta(field, val)}</dd>
+                        <dt className="text-slate-200/90 truncate">{formatMetaLabel(field)}</dt>
+                        <dd className="text-white font-semibold truncate text-right">{fmtMeta(field, val)}</dd>
                       </div>
                     ))}
                 </dl>
@@ -655,7 +737,7 @@ export default function GenerativeNav({
                   )}
                 </div>
                 {filteredContests.length > 0 ? (
-                  <div className="overflow-x-auto max-h-[340px] overflow-y-auto rounded-xl border border-white/10 bg-black/30">
+                  <div className="overflow-x-auto max-h-[340px] overflow-y-auto rounded-xl border border-white/12 bg-black/28">
                     <table className="w-full text-left text-xs font-mono">
                       <thead className="sticky top-0 bg-[#080916]/95 text-slate-300 uppercase text-[10px]">
                         <tr>

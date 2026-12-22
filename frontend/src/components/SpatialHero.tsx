@@ -733,15 +733,15 @@ export function SpatialHero({
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (lookupName.trim()) onLookupUser(lookupName.trim());
                 }}
-                className="flex items-center gap-1.5"
+                className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0"
               >
-                <div className="relative">
+                <div className="relative flex-1 sm:flex-none min-w-0">
                   <Search className="w-3.5 h-3.5 text-indigo-300/80 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     value={lookupName}
@@ -752,7 +752,7 @@ export function SpatialHero({
                     placeholder="Search registered name"
                     aria-label="Open private user data by unique name"
                     aria-describedby={lookupError ? 'hero-lookup-err' : undefined}
-                    className="w-36 sm:w-56 pl-8 pr-2.5 py-1.5 sm:py-2 rounded-xl bg-black/65 border border-indigo-400/35 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00FFA3]"
+                    className="w-full min-w-0 sm:w-56 pl-8 pr-2.5 py-1.5 sm:py-2 rounded-xl bg-black/65 border border-indigo-400/35 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00FFA3]"
                   />
                 </div>
                 <SpatialFluxButton type="submit" tone="ghost" className="px-3 py-1.5 sm:py-2 text-xs">

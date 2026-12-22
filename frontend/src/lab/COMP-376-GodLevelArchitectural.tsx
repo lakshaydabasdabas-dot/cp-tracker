@@ -592,8 +592,8 @@ export default function COMP376GlobalLeaders({
         aria-label={heading}
         className={`${
           isScrollMode
-            ? 'sticky top-0 h-screen min-h-[600px] w-full bg-[#06080d] text-white overflow-y-auto md:overflow-hidden select-none'
-            : 'relative w-full min-h-screen bg-[#06080d] text-white overflow-hidden select-none'
+            ? 'sticky top-0 h-screen min-h-[600px] w-full bg-[#06080d] text-white overflow-y-auto lg:overflow-hidden overflow-x-clip select-none'
+            : 'relative w-full min-h-screen bg-[#06080d] text-white overflow-x-clip select-none'
         } ${className}`}
       >
         <canvas

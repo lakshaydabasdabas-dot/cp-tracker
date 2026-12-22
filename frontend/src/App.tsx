@@ -418,12 +418,12 @@ export default function App() {
       {selectedPerson && (
         <div
           ref={profileOverlayRef}
-          className="fixed inset-0 z-50 overflow-y-auto bg-[#080916]"
+          className="fixed inset-0 z-50 overflow-y-auto overflow-x-clip bg-[#080916]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="privTitle"
         >
-          <div className="fixed top-4 right-5 z-[60]">
+          <div className="fixed top-3 right-3 sm:top-4 sm:right-5 z-[60]">
             <SpatialFluxButton
               tone="dark"
               onClick={() => setSelectedPerson(null)}
@@ -434,7 +434,7 @@ export default function App() {
             </SpatialFluxButton>
           </div>
 
-          <div className="w-full min-h-screen bg-[#080916]">
+          <div className="w-full min-h-screen bg-[#080916] overflow-x-clip">
             <h2 id="privTitle" className="sr-only">
               Private Profile · {selectedPerson.person.name}
             </h2>

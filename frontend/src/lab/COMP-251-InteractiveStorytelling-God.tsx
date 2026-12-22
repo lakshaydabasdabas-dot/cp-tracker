@@ -236,8 +236,8 @@ export default function COMP052InteractiveStorytellingGod({
       </header>
 
       {/* Main kinetic story grid */}
-      <div className="relative z-10 pointer-events-none flex-1 flex flex-col items-center justify-center px-6 md:px-14 py-12">
-        <div className="w-full max-w-5xl flex flex-wrap items-start gap-x-8 gap-y-8">
+      <div className="relative z-10 pointer-events-none flex-1 flex flex-col items-center justify-center px-4 sm:px-6 md:px-14 py-10 sm:py-12">
+        <div className="w-full max-w-5xl flex flex-wrap items-start gap-x-5 sm:gap-x-8 gap-y-5 sm:gap-y-8">
           {story.map((word, i) => {
             const isRevealed = i < focusCount;
             const isEmphasis = i === 3 || i === 8;
@@ -260,7 +260,7 @@ export default function COMP052InteractiveStorytellingGod({
                 }}
               >
                 <span
-                  className={`text-4xl sm:text-5xl md:text-6xl font-black uppercase leading-none ${
+                  className={`text-3xl sm:text-5xl md:text-6xl font-black uppercase leading-none break-words ${
                     isEmphasis
                       ? 'text-[#f59e0b] drop-shadow-[0_0_24px_rgba(245,158,11,0.35)]'
                       : i === 6

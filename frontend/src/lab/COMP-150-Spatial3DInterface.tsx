@@ -387,7 +387,7 @@ function COMP150Inner({
       role="region"
       aria-label={`${productName} Weekly Leaders`}
     >
-      <div className={`relative w-full ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto md:overflow-hidden' : 'min-h-screen'}`}>
+      <div className={`relative w-full ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto lg:overflow-hidden overflow-x-clip' : 'min-h-screen overflow-x-clip'}`}>
       <div ref={containerRef} className="absolute inset-0 z-0" aria-hidden="true" />
 
       <div className="relative z-10 h-full min-h-screen flex flex-col justify-between p-5 sm:p-8 lg:p-10 pointer-events-none">

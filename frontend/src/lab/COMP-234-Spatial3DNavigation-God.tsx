@@ -320,7 +320,7 @@ export default function COMP234Spatial3DNavigation({
         onPointerMove={handlePointerMove}
         className={
           isScrollMode
-            ? 'sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto md:overflow-hidden flex flex-col justify-between'
+            ? 'sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip flex flex-col justify-between'
             : 'relative min-h-screen w-full flex flex-col justify-between'
         }
       >

@@ -74,7 +74,7 @@ function LeaderGrid({
   onSelectPerson?: (name: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
       {/* Most Problems Solved */}
       <div
         className={`rounded-xl p-3.5 border backdrop-blur-md ${extraClass}`}

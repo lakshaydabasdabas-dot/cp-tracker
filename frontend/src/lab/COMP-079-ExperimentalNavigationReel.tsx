@@ -634,7 +634,7 @@ export function COMP079_ExperimentalNavigationReel({
    tabIndex={0}
    className={
     isScrollMode
-     ? `sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto md:overflow-hidden bg-[#f5f3ee] text-[#1a1a1a] flex flex-col justify-between p-6 md:p-10 ${rmStyle}`
+     ? `sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip bg-[#f5f3ee] text-[#1a1a1a] flex flex-col justify-between p-4 sm:p-6 md:p-10 ${rmStyle}`
      : `relative min-h-[680px] w-full overflow-hidden bg-[#f5f3ee] text-[#1a1a1a] flex flex-col justify-between p-6 md:p-10 ${rmStyle}`
    }
    data-preview-ready="true"
