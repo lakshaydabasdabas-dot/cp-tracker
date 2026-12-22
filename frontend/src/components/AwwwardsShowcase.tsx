@@ -271,6 +271,7 @@ export function AwwwardsShowcase({
   return (
     <div className="w-full">
       {/* 01: Global Weekly Leader Story */}
+      <div id="sec-story">
       <LazyViewportMount minHeight={520} reserveClassName="min-h-[880px] lg:min-h-screen" bg="#06070A" label="LOADING WEEKLY LEADER">
         <COMP251TextStory
           story={storyWords}
@@ -281,8 +282,10 @@ export function AwwwardsShowcase({
           }}
         />
       </LazyViewportMount>
+      </div>
 
       {/* 02: Top 5 Weekly Rating Gainers */}
+      <div id="sec-climbers">
       <LazyViewportMount minHeight={520} reserveHeight="100vh" bg="#06070A" label="LOADING TOP 5 CLIMBERS">
         <InteractionModeContext.Provider value="cursor">
           <COMP_037_MonoDisplace
@@ -293,8 +296,10 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 03: Most Problems Solved Across All Platforms */}
+      <div id="sec-solvers">
       <LazyViewportMount minHeight={600} reserveHeight="260vh" bg="#06070E" label="LOADING TOP SOLVERS">
         <InteractionModeContext.Provider value="scroll">
           <COMP222ExperimentalNavHero
@@ -306,8 +311,10 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 03B: Top 10 Weekly Questions Solved Across All 5 Platforms */}
+      <div id="sec-questions">
       <LazyViewportMount minHeight={640} reserveClassName="min-h-[860px] lg:min-h-[300vh]" bg="#EAE8E3" label="LOADING TOP 10 QUESTIONS">
         <InteractionModeContext.Provider value="scroll">
           <COMP_076_AsymmetricCompositions
@@ -316,8 +323,10 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 04: Top 5 Highest Rated Active Players */}
+      <div id="sec-highest">
       <LazyViewportMount minHeight={620} reserveClassName="min-h-[880px] lg:min-h-[260vh]" bg="#060812" label="LOADING HIGHEST RATED">
         <InteractionModeContext.Provider value="scroll">
           <COMP234Spatial3DNavigation
@@ -329,8 +338,10 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 05: Top 5 Most Active Users */}
+      <div id="sec-active">
       <LazyViewportMount minHeight={640} reserveHeight="260vh" bg="#0B1712" label="LOADING TOP 5 MOST ACTIVE">
         <InteractionModeContext.Provider value="cursor">
           <COMP_095_GenerativeProcedural
@@ -342,8 +353,10 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 06: First Contest Debuts (sorted by highest rating gain) */}
+      <div id="sec-debuts">
       <LazyViewportMount minHeight={640} reserveHeight="280vh" bg="#0B1712" label="LOADING DEBUTS">
         <InteractionModeContext.Provider value="scroll">
           <COMP_012_InteractiveStorytelling
@@ -358,6 +371,7 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 07–11: 5 Separate Full-Screen Platform Components */}
       {a.platformSummaries.map((summary, idx) => (
@@ -372,11 +386,13 @@ export function AwwwardsShowcase({
       ))}
 
       {/* 12: COMP-030 — Platform Participation Ratio */}
+      <div id="sec-participation">
       <LazyViewportMount minHeight={640} reserveHeight="260vh" bg="#FFFDF7" label="LOADING PARTICIPATION DECK">
         <InteractionModeContext.Provider value="scroll">
           <COMP_030_Spatial3DNav navLinks={navLinks30} onLinkClick={jumpToPlatform} />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 13: Registered Users Roster (capped at top 12 + jump to searchable directory) */}
       <OrbitalFanCarousel data={data} onSelectPerson={onSelectPerson} />
@@ -391,7 +407,7 @@ export function AwwwardsShowcase({
           titleTop="Public"
           titleMid="Leaderboard"
           titleAccent="Overview"
-          description="Live cross-platform public metrics for all registered coders. Click any user pill above, any coder card, or search a unique username in the top-right bar to open that user's full profile."
+          description="Live cross-platform public metrics for all registered coders. Click any user pill above, any coder card, or search a unique ID or Username in the top bar to open that user's full profile."
           footerTag={`ALL REGISTERED USERS (${a.allCoders.length})`}
           bands={publicBands121}
           modeLabels={{ throughput: 'contest solves', latency: 'contests', harmonic: 'rating change' }}
@@ -441,6 +457,7 @@ export function AwwwardsShowcase({
       </LazyViewportMount>
 
       {/* 15: Inactive Users */}
+      <div id="sec-inactive">
       <LazyViewportMount minHeight={640} reserveClassName="min-h-[880px] lg:min-h-[250vh]" bg="#120608" label="LOADING INACTIVE CODERS">
         <InteractionModeContext.Provider value="scroll">
           <GenerativeProceduralGallery283
@@ -487,8 +504,10 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 16: Rating Tier Distribution */}
+      <div id="sec-tiers">
       <LazyViewportMount minHeight={600} reserveClassName="min-h-[860px] lg:min-h-[250vh]" bg="#050507" label="LOADING RATING TIERS">
         <InteractionModeContext.Provider value="scroll">
           <COMP362OrbitalNav
@@ -498,11 +517,14 @@ export function AwwwardsShowcase({
           />
         </InteractionModeContext.Provider>
       </LazyViewportMount>
+      </div>
 
       {/* 17: Register Accounts Action */}
+      <div id="sec-register-cta">
       <LazyViewportMount minHeight={540} reserveHeight="100vh" bg="#05070B" label="LOADING REGISTER PROBE">
         <GodLevelProbe307 label="REGISTER ACCOUNTS" onClick={onOpenRegister} />
       </LazyViewportMount>
+      </div>
     </div>
   );
 }

@@ -4,9 +4,11 @@ import {
   getDashboard,
   getPersonProfile,
   HANDLE_RE,
+  MAX_BIO_LEN,
   MAX_BODY_BYTES,
   MAX_COLLEGE_LEN,
   MAX_HANDLE_LEN,
+  MAX_LINKEDIN_LEN,
   MAX_NAME_LEN,
   MAX_WEEKS_AGO,
   PLATFORM_LABELS,
@@ -72,6 +74,53 @@ async function readJsonBody(req) {
   }
 }
 
+async function verifyAccountPin(peopleCol, userId, pin) {
+  const existing = await peopleCol.findOne({ name_lc: userId.toLowerCase() });
+  if (!existing) return { error: json({ error: `ID '${userId}' not found.` }, 404) };
+  if (!existing.pin_hash) {
+    return { error: json({ error: `ID '${existing.name}' has no Edit PIN set yet. Contact the admin to set your PIN.` }, 409) };
+  }
+  const nowMs = Date.now();
+  if (existing.pin_locked_until && existing.pin_locked_until > nowMs) {
+    const retryAfter = Math.max(1, Math.ceil((existing.pin_locked_until - nowMs) / 1000));
+    return {
+      error: json(
+        { error: `Too many incorrect PIN attempts for ID '${existing.name}'. Try again in ${Math.ceil(retryAfter / 60)} min.` },
+        429,
+        { 'Retry-After': String(retryAfter) }
+      ),
+    };
+  }
+  if (!verifyPin(pin, existing.pin_hash)) {
+    const fails = (Number(existing.pin_fails) || 0) + 1;
+    const update = fails >= MAX_PIN_FAILS
+      ? { $set: { pin_fails: 0, pin_locked_until: nowMs + PIN_LOCK_MS } }
+      : { $set: { pin_fails: fails } };
+    await peopleCol.updateOne({ id: existing.id }, update);
+    return { error: json({ error: `Incorrect 8-digit PIN for ID '${existing.name}'.` }, 403) };
+  }
+  if (existing.pin_fails || existing.pin_locked_until) {
+    await peopleCol.updateOne({ id: existing.id }, { $set: { pin_fails: 0, pin_locked_until: 0 } });
+  }
+  return { existing };
+}
+
+function cleanOptionalFields(body) {
+  const college = body.college ?? '';
+  const linkedin = body.linkedin ?? '';
+  const bio = body.bio ?? '';
+  if (typeof college !== 'string' || college.trim().length > MAX_COLLEGE_LEN) {
+    return { error: `College Name must be a string up to ${MAX_COLLEGE_LEN} characters.` };
+  }
+  if (typeof linkedin !== 'string' || linkedin.trim().length > MAX_LINKEDIN_LEN) {
+    return { error: `LinkedIn ID must be a string up to ${MAX_LINKEDIN_LEN} characters.` };
+  }
+  if (typeof bio !== 'string' || bio.trim().length > MAX_BIO_LEN) {
+    return { error: `Bio must be a string up to ${MAX_BIO_LEN} characters.` };
+  }
+  return { college: college.trim(), linkedin: linkedin.trim(), bio: bio.trim() };
+}
+
 export default async function handler(req) {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -134,17 +183,130 @@ export default async function handler(req) {
     }
 
     if (req.method === 'POST') {
+      if (path === '/api/profile/load') {
+        const parsed = await readJsonBody(req);
+        if (parsed.error) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.data;
+        const rawUid = body.user_id ?? body.name ?? '';
+        const rawPin = body.pin ?? '';
+        if (typeof rawUid !== 'string' || !rawUid.trim()) return json({ error: 'ID is required.' }, 400);
+        if (typeof rawPin !== 'string' || !PIN_RE.test(rawPin.trim())) {
+          return json({ error: 'An 8-digit numeric PIN (0-9 only) is required.' }, 400);
+        }
+        const db = await getDb();
+        const check = await verifyAccountPin(db.collection('people'), rawUid.trim(), rawPin.trim());
+        if (check.error) return check.error;
+        const ex = check.existing;
+        return json({
+          person: {
+            id: ex.id,
+            user_id: ex.name,
+            name: ex.name,
+            username: (ex.username && String(ex.username).trim()) || ex.name,
+            college: ex.college || '',
+            linkedin: ex.linkedin || '',
+            bio: ex.bio || '',
+            codeforces: ex.codeforces || '',
+            leetcode: ex.leetcode || '',
+            codechef: ex.codechef || '',
+            atcoder: ex.atcoder || '',
+            hackerrank: ex.hackerrank || '',
+          },
+        }, 200);
+      }
+
+      if (path === '/api/profile/update') {
+        const parsed = await readJsonBody(req);
+        if (parsed.error) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.data;
+        const rawUid = body.user_id ?? body.name ?? '';
+        const rawPin = body.pin ?? '';
+        const rawUsername = body.username ?? '';
+        if (typeof rawUid !== 'string' || !rawUid.trim()) return json({ error: 'ID is required.' }, 400);
+        if (typeof rawPin !== 'string' || !PIN_RE.test(rawPin.trim())) {
+          return json({ error: 'An 8-digit numeric PIN (0-9 only) is required.' }, 400);
+        }
+        if (typeof rawUsername !== 'string' || !rawUsername.trim()) return json({ error: 'Username is required.' }, 400);
+        const username = rawUsername.trim();
+        if (username.length > MAX_NAME_LEN) return json({ error: `Username must be at most ${MAX_NAME_LEN} characters.` }, 400);
+        const opts = cleanOptionalFields(body);
+        if (opts.error) return json({ error: opts.error }, 400);
+
+        const handles = {};
+        for (const plat of PLATFORMS) {
+          const rawH = body[plat] ?? '';
+          if (typeof rawH !== 'string') return json({ error: `${PLATFORM_LABELS[plat]} handle must be a string.` }, 400);
+          const h = rawH.trim();
+          if (h && (h.length > MAX_HANDLE_LEN || !HANDLE_RE.test(h))) {
+            return json({ error: `Invalid ${PLATFORM_LABELS[plat]} handle '${h}'.` }, 400);
+          }
+          handles[plat] = h;
+        }
+        if (!PLATFORMS.some((p) => handles[p])) return json({ error: 'Keep at least one platform handle linked.' }, 400);
+
+        const db = await getDb();
+        const peopleCol = db.collection('people');
+        const check = await verifyAccountPin(peopleCol, rawUid.trim(), rawPin.trim());
+        if (check.error) return check.error;
+        const ex = check.existing;
+
+        const changed = {};
+        for (const plat of PLATFORMS) {
+          const h = handles[plat];
+          const cur = String(ex[plat] || '').trim();
+          if (h.toLowerCase() === cur.toLowerCase()) continue;
+          if (h) {
+            const dup = await peopleCol.findOne({ [`${plat}_lc`]: h.toLowerCase(), id: { $ne: ex.id } }, { projection: { name: 1 } });
+            if (dup) return json({ error: `${PLATFORM_LABELS[plat]} handle '${h}' is already registered under ID '${dup.name}'.` }, 409);
+          }
+          changed[plat] = h;
+        }
+        const toVerify = Object.keys(changed).filter((p) => changed[p]);
+        if (toVerify.length > 0) {
+          const invalid = [];
+          const upstreamErr = [];
+          for (const plat of toVerify) {
+            const status = await verifyHandle(plat, changed[plat]);
+            if (status === 'not_found') invalid.push(`${PLATFORM_LABELS[plat]}:${changed[plat]}`);
+            else if (status === 'upstream_error') upstreamErr.push(`${PLATFORM_LABELS[plat]}:${changed[plat]}`);
+          }
+          if (upstreamErr.length) return json({ error: `Unable to verify handle right now: ${upstreamErr.join(', ')}` }, 503);
+          if (invalid.length) return json({ error: `ID not found on platform: ${invalid.join(', ')}` }, 400);
+        }
+
+        const setFields = { username, college: opts.college, linkedin: opts.linkedin, bio: opts.bio };
+        for (const plat of Object.keys(changed)) {
+          setFields[plat] = changed[plat];
+          setFields[`${plat}_lc`] = changed[plat].toLowerCase();
+        }
+        try {
+          await peopleCol.updateOne({ id: ex.id }, { $set: setFields });
+        } catch (err) {
+          if (err && err.code === 11000) return json({ error: 'One of the platform handles is already registered.' }, 409);
+          throw err;
+        }
+        const res = Object.keys(changed).length > 0 ? await syncAll(ex.id) : { synced: 0, errors: [] };
+        return json({ id: ex.id, user_id: ex.name, action: 'updated', synced: res.synced, errors: [] }, 200);
+      }
+
       if (path === '/api/register') {
         const parsed = await readJsonBody(req);
         if (parsed.error) return json({ error: parsed.error }, parsed.status);
         const body = parsed.data;
 
-        const rawName = body.name ?? '';
-        if (typeof rawName !== 'string') return json({ error: 'Display Name must be a string.' }, 400);
+        const rawName = body.user_id ?? body.name ?? '';
+        if (typeof rawName !== 'string') return json({ error: 'ID must be a string.' }, 400);
         const name = rawName.trim();
-        if (!name) return json({ error: 'Display Name and at least one platform ID are required.' }, 400);
+        if (!name) return json({ error: 'Unique ID and at least one platform handle are required.' }, 400);
         if (name.length > MAX_NAME_LEN) {
-          return json({ error: `Display Name must be at most ${MAX_NAME_LEN} characters.` }, 400);
+          return json({ error: `ID must be at most ${MAX_NAME_LEN} characters.` }, 400);
+        }
+
+        const rawUsername = body.username ?? '';
+        if (typeof rawUsername !== 'string') return json({ error: 'Username must be a string.' }, 400);
+        const username = rawUsername.trim() || name;
+        if (username.length > MAX_NAME_LEN) {
+          return json({ error: `Username must be at most ${MAX_NAME_LEN} characters.` }, 400);
         }
 
         const rawPin = body.pin ?? '';
@@ -153,12 +315,16 @@ export default async function handler(req) {
         }
         const pin = rawPin.trim();
 
-        const rawCollege = body.college ?? '';
-        if (typeof rawCollege !== 'string') return json({ error: 'College Name must be a string.' }, 400);
-        const college = rawCollege.trim();
-        if (college.length > MAX_COLLEGE_LEN) {
-          return json({ error: `College Name must be at most ${MAX_COLLEGE_LEN} characters.` }, 400);
+        if (Object.prototype.hasOwnProperty.call(body, 'pin_confirm')) {
+          const rawConfirm = body.pin_confirm ?? '';
+          if (typeof rawConfirm !== 'string' || rawConfirm.trim() !== pin) {
+            return json({ error: 'PIN and Retype PIN do not match.' }, 400);
+          }
         }
+
+        const opts = cleanOptionalFields(body);
+        if (opts.error) return json({ error: opts.error }, 400);
+        const { college, linkedin, bio } = opts;
 
         const handles = {};
         for (const plat of PLATFORMS) {
@@ -329,7 +495,10 @@ export default async function handler(req) {
           member_id: null,
           name,
           name_lc: nameLc,
+          username,
           college,
+          linkedin,
+          bio,
           pin_hash: hashPin(pin),
           pin_fails: 0,
           pin_locked_until: 0,

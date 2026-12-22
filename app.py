@@ -43,6 +43,8 @@ MAX_BODY_BYTES = 16384
 MAX_HTTP_BYTES = 5 * 1024 * 1024
 MAX_NAME_LEN = 80
 MAX_COLLEGE_LEN = 100
+MAX_LINKEDIN_LEN = 120
+MAX_BIO_LEN = 400
 MAX_HANDLE_LEN = 60
 MAX_WEEKS_AGO = 520
 SYNC_COOLDOWN_SEC = 60
@@ -125,6 +127,12 @@ def init_db() -> None:
             conn.execute("ALTER TABLE people ADD COLUMN profile_json TEXT DEFAULT '{}'")
         if "college" not in cols:
             conn.execute("ALTER TABLE people ADD COLUMN college TEXT DEFAULT ''")
+        if "username" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN username TEXT DEFAULT ''")
+        if "linkedin" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN linkedin TEXT DEFAULT ''")
+        if "bio" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN bio TEXT DEFAULT ''")
         if "pin_hash" not in cols:
             conn.execute("ALTER TABLE people ADD COLUMN pin_hash TEXT DEFAULT ''")
         if "pin_fails" not in cols:
@@ -654,7 +662,11 @@ def get_person_profile(name: str | None = None, person_id: int | None = None) ->
         if row is None:
             return None
         person = {k: row[k] for k in ("id", "name", "codeforces", "leetcode", "codechef", "atcoder", "hackerrank", "created_at")}
+        person["user_id"] = row["name"]
+        person["username"] = ((row["username"] or "") if "username" in row.keys() else "") or row["name"]
         person["college"] = (row["college"] or "") if "college" in row.keys() else ""
+        person["linkedin"] = (row["linkedin"] or "") if "linkedin" in row.keys() else ""
+        person["bio"] = (row["bio"] or "") if "bio" in row.keys() else ""
         hist = conn.execute(
             """
             SELECT platform, handle, contest_name, contest_ts, contest_index,
@@ -736,7 +748,7 @@ def get_dashboard(weeks_ago: int = 0) -> dict:
         raw_people = [
             dict(r) for r in conn.execute(
                 """
-                SELECT id, name, codeforces, leetcode, codechef, atcoder, hackerrank, created_at,
+                SELECT id, name, username, codeforces, leetcode, codechef, atcoder, hackerrank, created_at,
                        CASE WHEN COALESCE(member_id, '') LIKE 'DEMO%' THEN 1 ELSE 0 END AS is_demo
                 FROM people
                 ORDER BY id DESC
@@ -886,7 +898,11 @@ def get_dashboard(weeks_ago: int = 0) -> dict:
     shame_list.sort(key=lambda x: (-x["weeks_mia"], x["name"].lower()))
 
     public_people = [
-        {k: p[k] for k in ("id", "name", "codeforces", "leetcode", "codechef", "atcoder", "hackerrank", "created_at")}
+        {
+            **{k: p[k] for k in ("id", "name", "codeforces", "leetcode", "codechef", "atcoder", "hackerrank", "created_at")},
+            "user_id": p["name"],
+            "username": (p.get("username") or "").strip() or p["name"],
+        }
         for p in raw_people
     ]
     return {
@@ -1039,10 +1055,68 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self) -> None:
         self._handle_get(head_only=True)
 
+    def _verify_account_pin(self, user_id: str, pin: str):
+        with _db() as conn:
+            existing = conn.execute(
+                "SELECT * FROM people WHERE LOWER(name) = LOWER(?)",
+                (user_id,),
+            ).fetchone()
+        if existing is None:
+            self._send_json({"error": f"ID '{user_id}' not found."}, 404)
+            return None
+        stored_hash = existing["pin_hash"] if "pin_hash" in existing.keys() else ""
+        if not stored_hash:
+            self._send_json(
+                {"error": f"ID '{existing['name']}' has no Edit PIN set yet. Contact the admin to set your PIN."},
+                409,
+            )
+            return None
+        now_ts = int(time.time())
+        locked_until = int(existing["pin_locked_until"] or 0) if "pin_locked_until" in existing.keys() else 0
+        if locked_until > now_ts:
+            retry_after = max(1, locked_until - now_ts)
+            self._send_json(
+                {"error": f"Too many incorrect PIN attempts for ID '{existing['name']}'. Try again in {(retry_after + 59) // 60} min."},
+                429,
+                extra_headers={"Retry-After": str(retry_after)},
+            )
+            return None
+        if not _verify_pin(pin, stored_hash):
+            fails = (int(existing["pin_fails"] or 0) if "pin_fails" in existing.keys() else 0) + 1
+            with _db() as conn:
+                if fails >= MAX_PIN_FAILS:
+                    conn.execute(
+                        "UPDATE people SET pin_fails = 0, pin_locked_until = ? WHERE id = ?",
+                        (now_ts + PIN_LOCK_SEC, existing["id"]),
+                    )
+                else:
+                    conn.execute("UPDATE people SET pin_fails = ? WHERE id = ?", (fails, existing["id"]))
+            self._send_json({"error": f"Incorrect 8-digit PIN for ID '{existing['name']}'."}, 403)
+            return None
+        if (existing["pin_fails"] if "pin_fails" in existing.keys() else 0) or locked_until:
+            with _db() as conn:
+                conn.execute("UPDATE people SET pin_fails = 0, pin_locked_until = 0 WHERE id = ?", (existing["id"],))
+        return existing
+
+    def _clean_optional_fields(self, body: dict):
+        college = body.get("college", "")
+        linkedin = body.get("linkedin", "")
+        bio = body.get("bio", "")
+        college = "" if college is None else college
+        linkedin = "" if linkedin is None else linkedin
+        bio = "" if bio is None else bio
+        if not isinstance(college, str) or len(college.strip()) > MAX_COLLEGE_LEN:
+            return None, f"College Name must be a string up to {MAX_COLLEGE_LEN} characters."
+        if not isinstance(linkedin, str) or len(linkedin.strip()) > MAX_LINKEDIN_LEN:
+            return None, f"LinkedIn ID must be a string up to {MAX_LINKEDIN_LEN} characters."
+        if not isinstance(bio, str) or len(bio.strip()) > MAX_BIO_LEN:
+            return None, f"Bio must be a string up to {MAX_BIO_LEN} characters."
+        return (college.strip(), linkedin.strip(), bio.strip()), None
+
     def do_POST(self) -> None:
         global _LAST_MANUAL_SYNC_TS
         path = urllib.parse.urlparse(self.path).path
-        if path not in ("/api/register", "/api/sync"):
+        if path not in ("/api/register", "/api/profile/load", "/api/profile/update", "/api/sync"):
             self._send_json({"error": "Not found."}, 404)
             return
 
@@ -1069,19 +1143,152 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": "JSON body must be an object."}, 400)
             return
 
+        if path == "/api/profile/load":
+            raw_uid = body.get("user_id") if body.get("user_id") is not None else body.get("name", "")
+            raw_pin = body.get("pin", "")
+            if not isinstance(raw_uid, str) or not raw_uid.strip():
+                self._send_json({"error": "ID is required."}, 400)
+                return
+            if not isinstance(raw_pin, str) or not PIN_RE.fullmatch(raw_pin.strip()):
+                self._send_json({"error": "An 8-digit numeric PIN (0-9 only) is required."}, 400)
+                return
+            existing = self._verify_account_pin(raw_uid.strip(), raw_pin.strip())
+            if existing is None:
+                return
+            keys = set(existing.keys())
+            self._send_json({
+                "person": {
+                    "id": existing["id"],
+                    "user_id": existing["name"],
+                    "name": existing["name"],
+                    "username": ((existing["username"] or "") if "username" in keys else "") or existing["name"],
+                    "college": (existing["college"] or "") if "college" in keys else "",
+                    "linkedin": (existing["linkedin"] or "") if "linkedin" in keys else "",
+                    "bio": (existing["bio"] or "") if "bio" in keys else "",
+                    **{p: (existing[p] or "") for p in PLATFORMS},
+                }
+            }, 200)
+            return
+
+        if path == "/api/profile/update":
+            raw_uid = body.get("user_id") if body.get("user_id") is not None else body.get("name", "")
+            raw_pin = body.get("pin", "")
+            if not isinstance(raw_uid, str) or not raw_uid.strip():
+                self._send_json({"error": "ID is required."}, 400)
+                return
+            if not isinstance(raw_pin, str) or not PIN_RE.fullmatch(raw_pin.strip()):
+                self._send_json({"error": "An 8-digit numeric PIN (0-9 only) is required."}, 400)
+                return
+            raw_username = body.get("username", "")
+            if not isinstance(raw_username, str) or not raw_username.strip():
+                self._send_json({"error": "Username is required."}, 400)
+                return
+            username = raw_username.strip()
+            if len(username) > MAX_NAME_LEN:
+                self._send_json({"error": f"Username must be at most {MAX_NAME_LEN} characters."}, 400)
+                return
+            opts, opt_err = self._clean_optional_fields(body)
+            if opt_err:
+                self._send_json({"error": opt_err}, 400)
+                return
+            college, linkedin, bio = opts
+            handles: dict[str, str] = {}
+            for plat in PLATFORMS:
+                raw_h = body.get(plat, "")
+                raw_h = "" if raw_h is None else raw_h
+                if not isinstance(raw_h, str):
+                    self._send_json({"error": f"{PLATFORM_LABELS[plat]} handle must be a string."}, 400)
+                    return
+                h = raw_h.strip()
+                if h and (len(h) > MAX_HANDLE_LEN or not HANDLE_RE.fullmatch(h)):
+                    self._send_json(
+                        {"error": f"Invalid {PLATFORM_LABELS[plat]} handle '{h}'. Use letters, digits, '.', '_', or '-' (max {MAX_HANDLE_LEN})."},
+                        400,
+                    )
+                    return
+                handles[plat] = h
+            if not any(handles.values()):
+                self._send_json({"error": "Keep at least one platform handle linked."}, 400)
+                return
+
+            existing = self._verify_account_pin(raw_uid.strip(), raw_pin.strip())
+            if existing is None:
+                return
+            changed_handles: dict[str, str] = {}
+            with _db() as conn:
+                for plat, h in handles.items():
+                    cur_h = (existing[plat] or "").strip()
+                    if h.lower() == cur_h.lower():
+                        continue
+                    if h:
+                        dup = conn.execute(
+                            f"SELECT name FROM people WHERE LOWER({plat}) = LOWER(?) AND id != ?",
+                            (h, existing["id"]),
+                        ).fetchone()
+                        if dup:
+                            self._send_json({"error": f"{PLATFORM_LABELS[plat]} handle '{h}' is already registered under ID '{dup[0]}'."}, 409)
+                            return
+                    changed_handles[plat] = h
+
+            to_verify = {p: h for p, h in changed_handles.items() if h}
+            if to_verify:
+                invalid, upstream_err = [], []
+                for plat, h in to_verify.items():
+                    status = verify_handle(plat, h)
+                    if status == "not_found":
+                        invalid.append(f"{PLATFORM_LABELS[plat]}:{h}")
+                    elif status == "upstream_error":
+                        upstream_err.append(f"{PLATFORM_LABELS[plat]}:{h}")
+                if upstream_err:
+                    self._send_json({"error": f"Unable to verify handle right now (platform unavailable or rate-limited): {', '.join(upstream_err)}"}, 503)
+                    return
+                if invalid:
+                    self._send_json({"error": f"ID not found on platform: {', '.join(invalid)}"}, 400)
+                    return
+
+            update_fields = {
+                "username": username,
+                "college": college,
+                "linkedin": linkedin,
+                "bio": bio,
+                **changed_handles,
+            }
+            try:
+                cols_sql = ", ".join(f"{c} = ?" for c in update_fields)
+                with _db() as conn:
+                    conn.execute(f"UPDATE people SET {cols_sql} WHERE id = ?", [*update_fields.values(), existing["id"]])
+            except sqlite3.IntegrityError:
+                self._send_json({"error": "One of the platform handles is already registered."}, 409)
+                return
+
+            res = sync_all(existing["id"]) if changed_handles else {"synced": 0, "errors": []}
+            self._send_json({"id": existing["id"], "user_id": existing["name"], "action": "updated", "synced": res["synced"], "errors": []}, 200)
+            return
+
         if path == "/api/register":
-            raw_name = body.get("name", "")
+            raw_name = body.get("user_id") if body.get("user_id") is not None else body.get("name", "")
             if raw_name is None:
                 raw_name = ""
             if not isinstance(raw_name, str):
-                self._send_json({"error": "Display Name must be a string."}, 400)
+                self._send_json({"error": "ID must be a string."}, 400)
                 return
             name = raw_name.strip()
             if not name:
-                self._send_json({"error": "Display Name and at least one platform ID are required."}, 400)
+                self._send_json({"error": "Unique ID and at least one platform handle are required."}, 400)
                 return
             if len(name) > MAX_NAME_LEN:
-                self._send_json({"error": f"Display Name must be at most {MAX_NAME_LEN} characters."}, 400)
+                self._send_json({"error": f"ID must be at most {MAX_NAME_LEN} characters."}, 400)
+                return
+
+            raw_username = body.get("username", "")
+            if raw_username is None:
+                raw_username = ""
+            if not isinstance(raw_username, str):
+                self._send_json({"error": "Username must be a string."}, 400)
+                return
+            username = raw_username.strip() or name
+            if len(username) > MAX_NAME_LEN:
+                self._send_json({"error": f"Username must be at most {MAX_NAME_LEN} characters."}, 400)
                 return
 
             raw_pin = body.get("pin", "")
@@ -1090,16 +1297,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             pin = raw_pin.strip()
 
-            raw_college = body.get("college", "")
-            if raw_college is None:
-                raw_college = ""
-            if not isinstance(raw_college, str):
-                self._send_json({"error": "College Name must be a string."}, 400)
+            if "pin_confirm" in body:
+                raw_confirm = body.get("pin_confirm", "")
+                if not isinstance(raw_confirm, str) or raw_confirm.strip() != pin:
+                    self._send_json({"error": "PIN and Retype PIN do not match."}, 400)
+                    return
+
+            opts, opt_err = self._clean_optional_fields(body)
+            if opt_err:
+                self._send_json({"error": opt_err}, 400)
                 return
-            college = raw_college.strip()
-            if len(college) > MAX_COLLEGE_LEN:
-                self._send_json({"error": f"College Name must be at most {MAX_COLLEGE_LEN} characters."}, 400)
-                return
+            college, linkedin, bio = opts
 
             handles: dict[str, str] = {}
             for plat in PLATFORMS:
@@ -1275,12 +1483,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with _db() as conn:
                     cur = conn.execute(
-                        "INSERT INTO people (name, pin_hash, college, codeforces, leetcode, codechef, atcoder, hackerrank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (name, _hash_pin(pin), college, handles["codeforces"], handles["leetcode"], handles["codechef"], handles["atcoder"], handles["hackerrank"]),
+                        "INSERT INTO people (name, username, pin_hash, college, linkedin, bio, codeforces, leetcode, codechef, atcoder, hackerrank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (name, username, _hash_pin(pin), college, linkedin, bio, handles["codeforces"], handles["leetcode"], handles["codechef"], handles["atcoder"], handles["hackerrank"]),
                     )
                     pid = cur.lastrowid
             except sqlite3.IntegrityError:
-                self._send_json({"error": "Display Name or one of the platform handles is already registered."}, 409)
+                self._send_json({"error": "ID or one of the platform handles is already registered."}, 409)
                 return
 
             res = sync_all(pid)

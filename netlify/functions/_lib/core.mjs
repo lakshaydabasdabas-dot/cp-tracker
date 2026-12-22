@@ -15,6 +15,8 @@ export const MAX_BODY_BYTES = 16384;
 export const MAX_HTTP_BYTES = 5 * 1024 * 1024;
 export const MAX_NAME_LEN = 80;
 export const MAX_COLLEGE_LEN = 100;
+export const MAX_LINKEDIN_LEN = 120;
+export const MAX_BIO_LEN = 400;
 export const MAX_HANDLE_LEN = 60;
 export const MAX_WEEKS_AGO = 520;
 export const SYNC_COOLDOWN_SEC = 60;
@@ -481,6 +483,8 @@ function serializePerson(doc, includePrivate = false) {
   const out = {
     id: doc.id,
     name: doc.name,
+    user_id: doc.name,
+    username: (doc.username && String(doc.username).trim()) || doc.name,
     codeforces: doc.codeforces || '',
     leetcode: doc.leetcode || '',
     codechef: doc.codechef || '',
@@ -488,7 +492,11 @@ function serializePerson(doc, includePrivate = false) {
     hackerrank: doc.hackerrank || '',
     created_at: doc.created_at || '',
   };
-  if (includePrivate) out.college = doc.college || '';
+  if (includePrivate) {
+    out.college = doc.college || '';
+    out.linkedin = doc.linkedin || '';
+    out.bio = doc.bio || '';
+  }
   return out;
 }
 
@@ -749,7 +757,7 @@ export async function getDashboard(weeksAgo = 0) {
   const [rawPeople, rawWeekRows, lastAgg, rawSolvedDocs] = await Promise.all([
     db
       .collection('people')
-      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0, last_synced_at: 0, college: 0 } })
+      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0, last_synced_at: 0, college: 0, linkedin: 0, bio: 0 } })
       .sort({ id: -1 })
       .toArray(),
     db

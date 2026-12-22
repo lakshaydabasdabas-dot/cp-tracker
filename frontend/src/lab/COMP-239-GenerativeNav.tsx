@@ -600,7 +600,7 @@ export default function GenerativeNav({
       </a>
 
       <div className="relative z-10 w-full flex-1 flex flex-col justify-between gap-6 pointer-events-none">
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-12 sm:pt-0 sm:pr-44 font-mono text-[10px] tracking-[0.28em] uppercase">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-12 sm:pt-0 sm:pl-28 font-mono text-[10px] tracking-[0.28em] uppercase">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-full bg-[#080916]/65 border border-white/15 backdrop-blur-sm text-[#f1f5f9]/95 font-bold">
               {title || 'PLATFORM BREAKDOWN'}

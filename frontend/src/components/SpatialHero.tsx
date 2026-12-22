@@ -355,6 +355,9 @@ export function SpatialHero({
   contestsCount: number;
 }) {
   const [lookupName, setLookupName] = useState('');
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestIdx, setSuggestIdx] = useState(-1);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
   const outerRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const mouseRef = useRef(new THREE.Vector2(0, 0));
@@ -372,6 +375,47 @@ export function SpatialHero({
   const specs = useMemo(() => buildHeroCards(data), [data]);
   const specsRef = useRef(specs);
   specsRef.current = specs;
+
+  const suggestions = useMemo(() => {
+    const q = lookupName.trim().toLowerCase();
+    const list = data?.people ?? [];
+    if (!q) return [];
+    const scored = [];
+    for (const p of list) {
+      const uid = (p.user_id || p.name || '').trim();
+      const uname = (p.username || uid).trim();
+      const uidL = uid.toLowerCase();
+      const unameL = uname.toLowerCase();
+      let score = 0;
+      if (uidL === q || unameL === q) score = 100;
+      else if (uidL.startsWith(q)) score = 80;
+      else if (unameL.startsWith(q)) score = 70;
+      else if (uidL.includes(q)) score = 50;
+      else if (unameL.includes(q)) score = 40;
+      if (score > 0) {
+        const linked = ['codeforces', 'leetcode', 'codechef', 'atcoder', 'hackerrank'].filter(
+          (k) => Boolean(p[k as keyof typeof p])
+        ).length;
+        scored.push({ id: p.id, uid, uname, linked, score });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score || a.uname.localeCompare(b.uname));
+    return scored.slice(0, 8);
+  }, [lookupName, data?.people]);
+
+  useEffect(() => {
+    setSuggestIdx(-1);
+  }, [lookupName]);
+
+  useEffect(() => {
+    const onDocDown = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSuggestOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => document.removeEventListener('mousedown', onDocDown);
+  }, []);
 
   useEffect(() => {
     const idx = Math.min(15, Math.max(0, Math.round((heroPct / 100) * 15)));
@@ -714,8 +758,8 @@ export function SpatialHero({
           aria-hidden="true"
         />
 
-        <div className="relative z-10 w-full bg-[#06070A]/78 backdrop-blur-sm border-b border-white/10">
-          <div className="max-w-7xl w-full mx-auto px-3 sm:px-8 pt-3 sm:pt-5 pb-3 sm:pb-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="relative z-20 w-full bg-[#06070A]/80 backdrop-blur-sm border-b border-white/10">
+          <div className="max-w-7xl w-full mx-auto pl-3 sm:pl-8 pr-14 sm:pr-[76px] min-h-[56px] sm:h-16 py-2 sm:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <span className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.2em] text-[#818cf8] truncate">
                 Competitive Programming Index
@@ -730,42 +774,105 @@ export function SpatialHero({
                       if (spec?.userName) onLookupUser(spec.userName);
                       else if (spec?.fallbackHash) document.getElementById(spec.fallbackHash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className="hidden sm:inline font-mono text-[11px] text-indigo-300/85 cursor-pointer bg-transparent border-none p-0"
+                    className="hidden md:inline font-mono text-[11px] text-indigo-300/85 cursor-pointer bg-transparent border-none p-0 truncate"
                   >
                     {focusedLabel}
                   </button>
                 ) : (
-                  <span className="hidden sm:inline font-mono text-[11px] text-indigo-300/70">
+                  <span className="hidden md:inline font-mono text-[11px] text-indigo-300/70 truncate">
                     {focusedLabel}
                   </span>
                 )
               ) : (
-                <span className="hidden sm:inline font-mono text-[11px] text-indigo-300/80">
+                <span className="hidden md:inline font-mono text-[11px] text-indigo-300/80 whitespace-nowrap">
                   Scroll Depth {heroPct}%
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto shrink-0">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (lookupName.trim()) onLookupUser(lookupName.trim());
+                  const picked = suggestIdx >= 0 && suggestions[suggestIdx] ? suggestions[suggestIdx].uid : lookupName.trim();
+                  if (picked) {
+                    setSuggestOpen(false);
+                    onLookupUser(picked);
+                  }
                 }}
                 className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0"
               >
-                <div className="relative flex-1 sm:flex-none min-w-0">
+                <div ref={searchBoxRef} className="relative flex-1 sm:flex-none min-w-0">
                   <Search className="w-3.5 h-3.5 text-indigo-300/80 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     value={lookupName}
+                    autoComplete="off"
+                    role="combobox"
+                    aria-expanded={suggestOpen && suggestions.length > 0}
+                    aria-autocomplete="list"
+                    aria-controls="hero-search-suggestions"
+                    onFocus={() => setSuggestOpen(true)}
                     onChange={(e) => {
                       setLookupName(e.target.value);
+                      setSuggestOpen(true);
                       if (lookupError) onClearLookupError?.();
                     }}
-                    placeholder="Search name"
-                    aria-label="Open private user data by unique name"
+                    onKeyDown={(e) => {
+                      if (!suggestions.length) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setSuggestOpen(true);
+                        setSuggestIdx((i) => (i + 1) % suggestions.length);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setSuggestIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+                      } else if (e.key === 'Escape') {
+                        setSuggestOpen(false);
+                        setSuggestIdx(-1);
+                      }
+                    }}
+                    placeholder="Search ID or Username"
+                    aria-label="Open private profile by unique ID or Username"
                     aria-describedby={lookupError ? 'hero-lookup-err' : undefined}
-                    className="w-full min-w-0 sm:w-56 pl-8 pr-2 py-1.5 sm:py-2 rounded-xl bg-black/65 border border-indigo-400/35 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00FFA3]"
+                    className="w-full min-w-0 sm:w-60 pl-8 pr-2 py-1.5 sm:py-2 rounded-xl bg-black/70 border border-indigo-400/35 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00FFA3]"
                   />
+                  {suggestOpen && lookupName.trim().length > 0 && (
+                    <ul
+                      id="hero-search-suggestions"
+                      role="listbox"
+                      className="absolute left-0 right-0 mt-1.5 z-50 rounded-xl border border-indigo-400/40 bg-[#090d1b]/96 backdrop-blur-md shadow-2xl overflow-hidden max-h-64 overflow-y-auto"
+                    >
+                      {suggestions.length > 0 ? (
+                        suggestions.map((s, idx) => (
+                          <li key={s.id} role="option" aria-selected={idx === suggestIdx}>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setLookupName(s.uid);
+                                setSuggestOpen(false);
+                                onLookupUser(s.uid);
+                              }}
+                              className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer border-b border-white/5 last:border-b-0 ${
+                                idx === suggestIdx ? 'bg-indigo-500/30 text-white' : 'text-slate-200 hover:bg-indigo-500/20'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate text-white">{s.uname}</div>
+                                <div className="font-mono text-[10px] text-indigo-300 truncate">ID: {s.uid}</div>
+                              </div>
+                              <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                                {s.linked}/5
+                              </span>
+                            </button>
+                          </li>
+                        ))
+                      ) : (
+                        <li className="px-3 py-2.5 text-[11px] font-mono text-slate-400">
+                          No matching ID or Username
+                        </li>
+                      )}
+                    </ul>
+                  )}
                 </div>
                 <SpatialFluxButton type="submit" tone="ghost" className="px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs">
                   Open
@@ -779,16 +886,26 @@ export function SpatialHero({
               <SpatialFluxButton
                 tone="mercury"
                 onClick={onOpenRegister}
-                className="px-2.5 sm:px-5 py-1.5 sm:py-2.5 text-[11px] sm:text-sm shrink-0"
+                className="px-2.5 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs shrink-0"
               >
                 <Plus className="w-4 h-4 stroke-[2.75]" />
-                <span>Register Accounts</span>
+                <span>Register</span>
               </SpatialFluxButton>
             </div>
           </div>
         </div>
 
-        <div className="relative z-10 max-w-7xl w-full mx-auto px-3 sm:px-8 mt-3 mb-auto lg:my-auto pointer-events-none">
+        {/* Front-page-only compact credit box on the right */}
+        <div className="relative z-10 max-w-7xl w-full mx-auto px-3 sm:px-8 pt-2.5 flex justify-end pointer-events-none">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#090d1b]/88 border border-indigo-400/40 backdrop-blur-md shadow-lg">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#00FFA3]" aria-hidden="true" />
+            <span className="font-mono text-[10px] sm:text-[11px] font-black uppercase tracking-[0.22em] text-[#e0e7ff]">
+              MADE BY FESTINFO
+            </span>
+          </div>
+        </div>
+
+        <div className="relative z-10 max-w-7xl w-full mx-auto px-3 sm:px-8 mt-2 mb-auto lg:my-auto pointer-events-none">
           <div className="max-w-xl bg-[#06070A]/72 backdrop-blur-[3px] p-3 sm:p-5 lg:p-6 rounded-2xl border border-white/10 pointer-events-auto">
             <h1 className="text-[clamp(1.55rem,4.6vw,4rem)] font-black tracking-tight leading-[0.98] pointer-events-auto">
               <TurbulenceText intensity={22}>

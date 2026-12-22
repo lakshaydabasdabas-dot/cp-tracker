@@ -60,6 +60,8 @@ export interface WeekContest {
 export interface Person {
   id: number;
   name: string;
+  user_id?: string;
+  username?: string;
   codeforces: string;
   leetcode: string;
   codechef: string;
@@ -103,7 +105,12 @@ export interface PersonPlatformSummary {
 }
 
 export interface PersonProfile {
-  person: Person & { created_at?: string; college?: string };
+  person: Person & {
+    created_at?: string;
+    college?: string;
+    linkedin?: string;
+    bio?: string;
+  };
   platform_summary: Record<string, PersonPlatformSummary>;
   totals: {
     contests: number;

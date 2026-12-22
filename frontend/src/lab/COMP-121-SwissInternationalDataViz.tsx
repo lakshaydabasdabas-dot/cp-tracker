@@ -251,8 +251,8 @@ export function COMP121_SwissInternationalDataViz({
 
       {/* Top Swiss Modular Rule Bar */}
       <div
-        className={`relative z-10 border-b border-[#111111]/20 px-4 sm:px-6 md:pl-10 ${
-          isPrivate ? 'pt-14 sm:pt-4 pr-4 sm:pr-48' : 'py-4 md:pr-10'
+        className={`relative z-10 border-b border-[#111111]/20 px-4 sm:px-6 ${
+          isPrivate ? 'pt-14 sm:pt-4 sm:pl-28 md:pl-32 md:pr-10' : 'py-4 md:px-10'
         } pb-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4 bg-[#f5f3ee]/65 backdrop-blur-[2px] pointer-events-none`}
       >
         <div className="flex items-center gap-3 font-mono text-[11px] font-bold tracking-[0.2em] uppercase">
