@@ -175,18 +175,25 @@ export default function App() {
     if (!selectedPerson) return [];
     const summaryEntries = Object.entries(selectedPerson.platform_summary);
     const accents = ['#38bdf8', '#fbbf24', '#fb923c', '#f472b6', '#34d399'];
-    return summaryEntries.slice(0, 5).map(([key, s], idx) => ({
-      id: key,
-      label: s.label,
-      rule: s.handle ? `${s.contests} ${s.contests === 1 ? 'contest' : 'contests'} · ${s.total_solved} solved` : 'Not linked',
-      accent: accents[idx % accents.length],
-      formula: `${formatSigned(Math.round(s.net_delta))} points`,
-      detail: s.handle
-        ? `Handle: ${s.handle} · ${s.contests} rated ${s.contests === 1 ? 'contest' : 'contests'} · ${s.total_solved} problems solved · Peak rating ${s.peak_rating ?? '—'} · Latest rating ${s.latest_rating ?? '—'}`
-        : `No ${s.label} account linked for ${selectedPerson.person.name}.`,
-      metadata: selectedPerson.api_profile?.[key],
-      contests: selectedPerson.contests.filter((c) => c.platform === key),
-    }));
+    return summaryEntries.slice(0, 5).map(([key, s], idx) => {
+      const wkQ = s.weekly_solved ?? 0;
+      const lfQ = s.lifetime_solved ?? 0;
+      return {
+        id: key,
+        label: s.label,
+        rule: s.handle ? `${wkQ} this week · ${lfQ.toLocaleString()} all-time` : 'Not linked',
+        accent: accents[idx % accents.length],
+        formula: `${formatSigned(Math.round(s.net_delta))} points`,
+        linked: s.linked,
+        weekly_solved: wkQ,
+        lifetime_solved: lfQ,
+        detail: s.handle
+          ? `Handle: ${s.handle} · ${s.contests} rated ${s.contests === 1 ? 'contest' : 'contests'} · ${wkQ} all problems this week (${lfQ.toLocaleString()} all-time) · Peak rating ${s.peak_rating ?? '—'} · Latest rating ${s.latest_rating ?? '—'}`
+          : `No ${s.label} account linked for ${selectedPerson.person.name}.`,
+        metadata: selectedPerson.api_profile?.[key],
+        contests: selectedPerson.contests.filter((c) => c.platform === key),
+      };
+    });
   }, [selectedPerson]);
 
   const defaultPlatformIdx239 = useMemo(() => {
@@ -215,8 +222,8 @@ export default function App() {
       setRegStatus({ text: 'Enter an 8-digit numeric PIN (0-9 only).', err: true });
       return;
     }
-    if (!HANDLE_FIELDS.some((k) => body[k])) {
-      setRegStatus({ text: 'Enter at least one platform handle.', err: true });
+    if (!HANDLE_FIELDS.some((k) => body[k]) && !body.college) {
+      setRegStatus({ text: 'Enter at least one platform handle (or College Name for an existing account).', err: true });
       return;
     }
     setSubmitting(true);
@@ -377,6 +384,8 @@ export default function App() {
                   8 digits. Enter your existing username + same PIN later to link more platforms safely.
                 </p>
               </div>
+              <label htmlFor="reg-college" className="sr-only">College Name (optional)</label>
+              <input id="reg-college" name="college" placeholder="College Name (optional)" maxLength={100} className="w-full px-3 py-2.5 rounded-xl bg-[#06070A] border border-slate-800 text-sm text-white" />
               <label htmlFor="reg-codeforces" className="sr-only">Codeforces handle</label>
               <input id="reg-codeforces" name="codeforces" placeholder="Codeforces handle" maxLength={80} className="w-full px-3 py-2.5 rounded-xl bg-[#06070A] border border-slate-800 text-sm text-white" />
               <label htmlFor="reg-leetcode" className="sr-only">LeetCode username</label>
@@ -446,10 +455,38 @@ export default function App() {
               titleTop={selectedPerson.person.name}
               titleMid="Private"
               titleAccent="Full Data"
-              description={`Complete platform breakdown synced from live Competitive Programming platforms for ${selectedPerson.person.name}. Peak rating ${Math.round(selectedPerson.totals.peak_rating)}, ${selectedPerson.totals.total_solved} total problems solved across ${selectedPerson.totals.contests} contest entries.`}
+              description={`Complete platform breakdown synced from live Competitive Programming platforms for ${selectedPerson.person.name}${selectedPerson.person.college ? ` (${selectedPerson.person.college})` : ''}. Peak rating ${Math.round(selectedPerson.totals.peak_rating)}, ${selectedPerson.totals.total_solved} contest problems solved across ${selectedPerson.totals.contests} contest entries.`}
               footerTag={`PRIVATE PROFILE · ${selectedPerson.person.name.toUpperCase()}`}
               bands={privateBands121}
-              modeLabels={{ throughput: 'peak rating', latency: 'solved', harmonic: 'contests' }}
+              modeLabels={{ throughput: 'peak rating', latency: 'contest solves', harmonic: 'contests' }}
+              topSlot={
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                  <div className="border-2 border-[#111111] bg-[#f5f3ee]/85 px-4 py-3">
+                    <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#ff3b00]">
+                      All Problems This Week (Practice + Contest)
+                    </div>
+                    <div className="mt-0.5 text-2xl sm:text-3xl font-black tabular-nums text-[#111111]">
+                      {(selectedPerson.totals.weekly_questions ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="border-2 border-[#111111] bg-[#f5f3ee]/85 px-4 py-3">
+                    <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#111111]/70">
+                      All-Time Problems Solved · All Platforms
+                    </div>
+                    <div className="mt-0.5 text-2xl sm:text-3xl font-black tabular-nums text-[#111111]">
+                      {(selectedPerson.totals.lifetime_questions ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="border-2 border-[#111111] bg-[#f5f3ee]/85 px-4 py-3">
+                    <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#111111]/70">
+                      College
+                    </div>
+                    <div className="mt-0.5 text-sm sm:text-base font-black text-[#111111] truncate">
+                      {selectedPerson.person.college || 'Not provided'}
+                    </div>
+                  </div>
+                </div>
+              }
             />
 
             <GenerativeNav239
@@ -457,7 +494,7 @@ export default function App() {
               items={privateShaderItems239}
               defaultActiveIndex={defaultPlatformIdx239}
               title={`${privateFirstName} HISTORY`}
-              summary={`${selectedPerson.totals.contests} rated contests · ${selectedPerson.totals.total_solved} problems solved · Peak rating ${Math.round(selectedPerson.totals.peak_rating)}`}
+              summary={`${selectedPerson.person.college ? `${selectedPerson.person.college} · ` : ''}${selectedPerson.totals.weekly_questions ?? 0} all problems this week · ${(selectedPerson.totals.lifetime_questions ?? 0).toLocaleString()} all-time · Peak rating ${Math.round(selectedPerson.totals.peak_rating)}`}
             />
           </div>
         </div>

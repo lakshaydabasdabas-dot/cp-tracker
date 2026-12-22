@@ -17,9 +17,24 @@ export interface HighlightGain {
   latest_rating: number;
   contests_in_week: number;
 }
+export interface HighlightQuestionSolve {
+  person_id?: number;
+  name: string;
+  handle: string;
+  weekly_solved: number;
+  lifetime_solved: number;
+}
+export interface TopQuestionRow {
+  id: number;
+  name: string;
+  weekly_solved: number;
+  lifetime_solved: number;
+  platforms?: string[];
+}
 export interface PlatformData {
   label: string;
   most_correct: HighlightSolve[];
+  most_questions_weekly?: HighlightQuestionSolve[];
   first_contest: HighlightDebut[];
   max_gain: HighlightGain[];
   contest_count: number;
@@ -55,6 +70,7 @@ export interface DashboardData {
   week_label: string;
   weeks_ago: number;
   platforms: Record<string, PlatformData>;
+  top_questions_weekly?: TopQuestionRow[];
   wall_of_shame: ShameRow[];
   week_contests: WeekContest[];
   people: Person[];
@@ -82,14 +98,18 @@ export interface PersonPlatformSummary {
   peak_rating: number | null;
   net_delta: number;
   total_solved: number;
+  weekly_solved?: number;
+  lifetime_solved?: number;
 }
 
 export interface PersonProfile {
-  person: Person & { created_at?: string };
+  person: Person & { created_at?: string; college?: string };
   platform_summary: Record<string, PersonPlatformSummary>;
   totals: {
     contests: number;
     total_solved: number;
+    weekly_questions?: number;
+    lifetime_questions?: number;
     peak_rating: number;
     net_delta: number;
   };

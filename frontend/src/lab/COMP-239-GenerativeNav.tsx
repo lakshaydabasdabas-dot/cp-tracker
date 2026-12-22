@@ -14,6 +14,9 @@ type ProcItem = {
   accent: string;
   formula: string;
   detail?: string;
+  linked?: boolean;
+  weekly_solved?: number;
+  lifetime_solved?: number;
   metadata?: Record<string, unknown>;
   contests?: Array<{
     handle: string;
@@ -683,6 +686,27 @@ export default function GenerativeNav({
               </p>
             </div>
 
+            {currentItem.linked !== undefined && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10">
+                <div className="rounded-xl border border-white/12 bg-black/30 px-4 py-3">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-300">
+                    All Problems This Week (Practice + Contest) · {currentItem.label}
+                  </div>
+                  <div className="mt-1 text-2xl sm:text-3xl font-black tabular-nums" style={{ color: currentItem.accent }}>
+                    {currentItem.linked ? (currentItem.weekly_solved ?? 0).toLocaleString() : 'Not linked'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/12 bg-black/30 px-4 py-3">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-300">
+                    All-Time Problems Solved · {currentItem.label}
+                  </div>
+                  <div className="mt-1 text-2xl sm:text-3xl font-black text-white tabular-nums">
+                    {currentItem.linked ? (currentItem.lifetime_solved ?? 0).toLocaleString() : 'Not linked'}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {currentItem.metadata && Object.keys(currentItem.metadata).length > 0 && (
               <div className="pt-4 border-t border-white/10">
                 <h3 className="text-[11px] font-mono uppercase tracking-[0.2em] mb-3 font-bold" style={{ color: currentItem.accent }}>
@@ -743,7 +767,7 @@ export default function GenerativeNav({
                           <th className="px-3 py-2.5">Contest</th>
                           <th className="px-3 py-2.5 whitespace-nowrap">Rating</th>
                           <th className="px-3 py-2.5 whitespace-nowrap">Change</th>
-                          <th className="px-3 py-2.5 hidden sm:table-cell">Solved</th>
+                          <th className="px-3 py-2.5 hidden sm:table-cell">Contest Solved</th>
                           <th className="px-3 py-2.5 hidden sm:table-cell">Rank</th>
                           <th className="px-3 py-2.5 hidden md:table-cell">Handle</th>
                         </tr>

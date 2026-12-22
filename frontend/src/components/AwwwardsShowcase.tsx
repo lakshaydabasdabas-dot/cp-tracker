@@ -11,6 +11,7 @@ import type { DashboardData } from '../types';
 import { COMP_012_InteractiveStorytelling } from '../lab/COMP-012-InteractiveStorytelling';
 import { COMP_030_Spatial3DNav } from '../lab/COMP-030-Spatial3DNav';
 import { COMP_037_MonoDisplace } from '../lab/COMP-037-MonoDisplace';
+import { COMP_076_AsymmetricCompositions } from '../lab/COMP-076-AsymmetricCompositions';
 import { COMP_095_GenerativeProcedural, type COMP095Stratum } from '../lab/COMP-095-GenerativeProcedural';
 import { COMP121_SwissInternationalDataViz, type SwissBand121 } from '../lab/COMP-121-SwissInternationalDataViz';
 import COMP222ExperimentalNavHero from '../lab/COMP-222-ExperimentalNavigationHero';
@@ -48,11 +49,11 @@ export function AwwwardsShowcase({
     const entries = Object.entries(data?.platforms ?? {});
     if (!entries.length) {
       return [
-        { id: 'pub-1', code: '01', label: 'CODEFORCES', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'solved', delta: '0 contests' },
-        { id: 'pub-2', code: '02', label: 'LEETCODE', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'solved', delta: '0 contests' },
-        { id: 'pub-3', code: '03', label: 'CODECHEF', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'solved', delta: '0 contests' },
-        { id: 'pub-4', code: '04', label: 'ATCODER', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'solved', delta: '0 contests' },
-        { id: 'pub-5', code: '05', label: 'HACKERRANK', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'solved', delta: '0 contests' },
+        { id: 'pub-1', code: '01', label: 'CODEFORCES', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'contest solves', delta: '0 contests' },
+        { id: 'pub-2', code: '02', label: 'LEETCODE', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'contest solves', delta: '0 contests' },
+        { id: 'pub-3', code: '03', label: 'CODECHEF', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'contest solves', delta: '0 contests' },
+        { id: 'pub-4', code: '04', label: 'ATCODER', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'contest solves', delta: '0 contests' },
+        { id: 'pub-5', code: '05', label: 'HACKERRANK', series: { throughput: 0, latency: 0, harmonic: 0 }, unit: 'contest solves', delta: '0 contests' },
       ];
     }
     return entries.map(([key, p], idx) => {
@@ -67,7 +68,7 @@ export function AwwwardsShowcase({
           latency: p.contest_count,
           harmonic: Math.abs(Math.round(topDelta)),
         },
-        unit: 'solved',
+        unit: 'contest solves',
         delta: `${formatSigned(Math.round(topDelta))} points`,
       };
     });
@@ -84,7 +85,7 @@ export function AwwwardsShowcase({
     () => [
       topGlobal ? topGlobalFirst.toUpperCase() : 'WEEKLY',
       topGlobal ? formatSigned(topGlobal.netDelta) : 'LIVE',
-      topSolver ? `${topSolver.totalSolves} SOLVED` : 'SOLVED',
+      topSolver ? `${topSolver.totalSolves} CONTEST SOLVES` : 'CONTEST SOLVES',
       `${a.allDebuts.length} DEBUTS`,
       `${a.contestGroups.length} CONTESTS`,
       `${a.activeCoders.length} ACTIVE`,
@@ -98,7 +99,7 @@ export function AwwwardsShowcase({
     () => [
       topGlobal ? 'Top rating gain this week' : 'Weekly overview',
       topGlobal ? `${topGlobalFirst}'s total rating gain` : 'Rating gain',
-      topSolver ? `Most solved by one user (${topSolverFirst})` : 'Most solved',
+      topSolver ? `Most contest problems solved by one user (${topSolverFirst})` : 'Most contest solves',
       debutUserCount ? `First-ever contests (${debutUserCount} ${debutUserCount === 1 ? 'user' : 'users'})` : 'First-ever contests this week',
       'Separate contests held this week',
       'Users who competed this week',
@@ -133,7 +134,7 @@ export function AwwwardsShowcase({
     return a.mostSolvedGlobal.slice(0, 4).map((c, idx) => ({
       id: `solve-${c.id}`,
       label: firstWord(c.name).toUpperCase(),
-      hint: `${plural(c.totalSolves, 'problem')} solved across ${plural(c.contestsPlayed, 'contest')} this week`,
+      hint: `${plural(c.totalSolves, 'contest problem')} solved across ${plural(c.contestsPlayed, 'contest')} this week`,
       color: colors[idx % colors.length],
     }));
   }, [a.mostSolvedGlobal]);
@@ -144,7 +145,7 @@ export function AwwwardsShowcase({
       a.peakRatings.slice(0, 5).map((c, i) => ({
         id: `peak-rank-${c.id}`,
         label: c.name,
-        desc: `${c.peakPlatform ? `${formatPlatform(c.peakPlatform)} · ` : ''}${c.platformsActive} of 5 platforms · ${plural(c.totalSolves, 'problem')} solved`,
+        desc: `${c.peakPlatform ? `${formatPlatform(c.peakPlatform)} · ` : ''}${c.platformsActive} of 5 platforms · ${plural(c.totalSolves, 'contest problem')} solved`,
         depth: i % 3,
         coords: `Rating ${c.peakRating}`,
       })),
@@ -170,7 +171,7 @@ export function AwwwardsShowcase({
         motif: hasDelta ? `${formatPlatform(d.platform)} · ${gainStr} gained` : `${formatPlatform(d.platform)} · ${gainStr}`,
         body: `${
           hasDelta ? `Gained ${gainStr} on their` : `Completed their`
-        } first-ever rated ${formatPlatform(d.platform)} contest (${ratingNote}): ${d.contest_name} (@${d.handle})${d.problems_solved != null ? ` with ${plural(d.problems_solved, 'problem')} solved` : ''}.`,
+        } first-ever rated ${formatPlatform(d.platform)} contest (${ratingNote}): ${d.contest_name} (@${d.handle})${d.problems_solved != null ? ` with ${plural(d.problems_solved, 'contest problem')} solved` : ''}.`,
         badge: hasDelta ? formatSigned(Number(d.rating_delta)) : String(toRating),
       };
     });
@@ -198,7 +199,7 @@ export function AwwwardsShowcase({
       id: String(idx + 1).padStart(2, '0'),
       title: `${c.name} (${c.platformsActive} of 5)`,
       preset: presets[idx % presets.length],
-      detail: `${plural(c.contestsPlayed, 'rated contest')} · ${plural(c.totalSolves, 'problem')} solved · Net change ${formatSigned(c.netDelta)} points.`,
+      detail: `${plural(c.contestsPlayed, 'rated contest')} · ${plural(c.totalSolves, 'contest problem')} solved · Net change ${formatSigned(c.netDelta)} points.`,
     }));
   }, [a.consistencyLeaders]);
 
@@ -306,6 +307,16 @@ export function AwwwardsShowcase({
         </InteractionModeContext.Provider>
       </LazyViewportMount>
 
+      {/* 03B: Top 10 Weekly Questions Solved Across All 5 Platforms */}
+      <LazyViewportMount minHeight={640} reserveClassName="min-h-[860px] lg:min-h-[300vh]" bg="#EAE8E3" label="LOADING TOP 10 QUESTIONS">
+        <InteractionModeContext.Provider value="scroll">
+          <COMP_076_AsymmetricCompositions
+            items={data?.top_questions_weekly}
+            onSelectUser={onSelectPerson}
+          />
+        </InteractionModeContext.Provider>
+      </LazyViewportMount>
+
       {/* 04: Top 5 Highest Rated Active Players */}
       <LazyViewportMount minHeight={620} reserveClassName="min-h-[880px] lg:min-h-[260vh]" bg="#060812" label="LOADING HIGHEST RATED">
         <InteractionModeContext.Provider value="scroll">
@@ -383,7 +394,7 @@ export function AwwwardsShowcase({
           description="Live cross-platform public metrics for all registered coders. Click any user pill above, any coder card, or search a unique username in the top-right bar to open that user's full profile."
           footerTag={`ALL REGISTERED USERS (${a.allCoders.length})`}
           bands={publicBands121}
-          modeLabels={{ throughput: 'solves', latency: 'contests', harmonic: 'rating change' }}
+          modeLabels={{ throughput: 'contest solves', latency: 'contests', harmonic: 'rating change' }}
           topSlot={
             <div className="w-full flex flex-wrap items-center justify-between gap-3">
               <div className="relative w-full sm:w-72">

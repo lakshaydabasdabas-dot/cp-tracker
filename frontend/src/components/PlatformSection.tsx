@@ -1,4 +1,4 @@
-import { Sparkles, Target, TrendingUp } from 'lucide-react';
+import { CheckCircle2, Sparkles, Target, TrendingUp } from 'lucide-react';
 import { InteractionModeContext } from '../lib/interaction/modeContext';
 import { LazyViewportMount } from './LazyViewportMount';
 import { formatSigned, type PlatSummary } from '../lib/analytics';
@@ -74,14 +74,14 @@ function LeaderGrid({
   onSelectPerson?: (name: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-      {/* Most Problems Solved */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* Most Contest Solves */}
       <div
-        className={`rounded-xl p-3.5 border backdrop-blur-md ${extraClass}`}
+        className={`rounded-xl p-2.5 sm:p-3 border backdrop-blur-md min-w-0 ${extraClass}`}
         style={{ backgroundColor: cardBg, borderColor: border, color: ink }}
       >
-        <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: accent }}>
-          <Target className="w-3.5 h-3.5" /> Most Problems Solved
+        <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: accent }}>
+          <Target className="w-3 h-3 shrink-0" /> <span className="truncate">Most Contest Solves</span>
         </div>
         {platformData?.most_correct?.length ? (
           <div className="divide-y divide-current/10">
@@ -90,32 +90,32 @@ function LeaderGrid({
                 key={`${r.handle}-${i}`}
                 type="button"
                 onClick={() => onSelectPerson?.(r.name)}
-                className="w-full py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="w-full py-1 flex items-center justify-between gap-1.5 text-left cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold truncate">{i + 1}. {r.name}</div>
+                  <div className="text-[11px] font-bold truncate">{i + 1}. {r.name}</div>
                   <div className="font-mono text-[10px] truncate" style={{ color: subInk }}>@{r.handle}</div>
                 </div>
-                <span className="font-mono text-[11px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
-                  {r.total_solved} solved
+                <span className="font-mono text-[10px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
+                  {r.total_solved} in contest
                 </span>
               </button>
             ))}
           </div>
         ) : (
-          <p className="text-xs leading-relaxed" style={{ color: subInk }}>
-            {summary.solvesSupported ? 'No solved problems recorded this week.' : `${summary.label} does not share problem counts here.`}
+          <p className="text-[11px] leading-relaxed" style={{ color: subInk }}>
+            {summary.solvesSupported ? 'No contest solves recorded this week.' : `${summary.label} does not share contest solve counts.`}
           </p>
         )}
       </div>
 
       {/* First Contest Debuts */}
       <div
-        className={`rounded-xl p-3.5 border backdrop-blur-md ${extraClass}`}
+        className={`rounded-xl p-2.5 sm:p-3 border backdrop-blur-md min-w-0 ${extraClass}`}
         style={{ backgroundColor: cardBg, borderColor: border, color: ink }}
       >
-        <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: accent }}>
-          <Sparkles className="w-3.5 h-3.5" /> First Contest Debuts
+        <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: accent }}>
+          <Sparkles className="w-3 h-3 shrink-0" /> <span className="truncate">First Contest Debuts</span>
         </div>
         {platformData?.first_contest?.length ? (
           <div className="divide-y divide-current/10">
@@ -124,20 +124,20 @@ function LeaderGrid({
                 key={`${r.handle}-${r.contest_name}-${i}`}
                 type="button"
                 onClick={() => onSelectPerson?.(r.name)}
-                className="w-full py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="w-full py-1 flex items-center justify-between gap-1.5 text-left cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold truncate">{r.name}</div>
+                  <div className="text-[11px] font-bold truncate">{r.name}</div>
                   <div className="font-mono text-[10px] truncate" style={{ color: subInk }}>{r.contest_name}</div>
                 </div>
-                <span className="font-mono text-[11px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
-                  Rating {r.new_rating ?? '—'}
+                <span className="font-mono text-[10px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
+                  {r.new_rating ?? '—'}
                 </span>
               </button>
             ))}
           </div>
         ) : (
-          <p className="text-xs leading-relaxed" style={{ color: subInk }}>
+          <p className="text-[11px] leading-relaxed" style={{ color: subInk }}>
             No first-contest debuts on {summary.label} this week.
           </p>
         )}
@@ -145,11 +145,11 @@ function LeaderGrid({
 
       {/* Max Rating Gain */}
       <div
-        className={`rounded-xl p-3.5 border backdrop-blur-md ${extraClass}`}
+        className={`rounded-xl p-2.5 sm:p-3 border backdrop-blur-md min-w-0 ${extraClass}`}
         style={{ backgroundColor: cardBg, borderColor: border, color: ink }}
       >
-        <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: accent }}>
-          <TrendingUp className="w-3.5 h-3.5" /> Max Rating Gain
+        <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: accent }}>
+          <TrendingUp className="w-3 h-3 shrink-0" /> <span className="truncate">Max Rating Gain</span>
         </div>
         {platformData?.max_gain?.length ? (
           <div className="divide-y divide-current/10">
@@ -158,21 +158,57 @@ function LeaderGrid({
                 key={`${r.handle}-${i}`}
                 type="button"
                 onClick={() => onSelectPerson?.(r.name)}
-                className="w-full py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="w-full py-1 flex items-center justify-between gap-1.5 text-left cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold truncate">{i + 1}. {r.name}</div>
+                  <div className="text-[11px] font-bold truncate">{i + 1}. {r.name}</div>
                   <div className="font-mono text-[10px] truncate" style={{ color: subInk }}>Rating {r.latest_rating}</div>
                 </div>
-                <span className="font-mono text-[11px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
+                <span className="font-mono text-[10px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
                   {r.net_delta >= 0 ? '+' : ''}{r.net_delta} points
                 </span>
               </button>
             ))}
           </div>
         ) : (
-          <p className="text-xs leading-relaxed" style={{ color: subInk }}>
+          <p className="text-[11px] leading-relaxed" style={{ color: subInk }}>
             No rated contests on {summary.label} this week.
+          </p>
+        )}
+      </div>
+
+      {/* Most Questions Weekly (practice + contest / all-time) */}
+      <div
+        className={`rounded-xl p-2.5 sm:p-3 border backdrop-blur-md min-w-0 ${extraClass}`}
+        style={{ backgroundColor: cardBg, borderColor: border, color: ink }}
+      >
+        <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: accent }}>
+          <CheckCircle2 className="w-3 h-3 shrink-0" /> <span className="truncate">All Problems Weekly</span>
+        </div>
+        {platformData?.most_questions_weekly?.length ? (
+          <div className="divide-y divide-current/10">
+            {platformData.most_questions_weekly.slice(0, 5).map((r, i) => (
+              <button
+                key={`q-${r.handle}-${i}`}
+                type="button"
+                onClick={() => onSelectPerson?.(r.name)}
+                className="w-full py-1 flex items-center justify-between gap-1.5 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold truncate">{i + 1}. {r.name}</div>
+                  <div className="font-mono text-[10px] truncate" style={{ color: subInk }}>
+                    {r.lifetime_solved.toLocaleString()} all-time
+                  </div>
+                </div>
+                <span className="font-mono text-[10px] font-bold shrink-0 tabular-nums" style={{ color: accent }}>
+                  {r.weekly_solved} this week
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[11px] leading-relaxed" style={{ color: subInk }}>
+            No all-time or weekly question counts synced on {summary.label} yet.
           </p>
         )}
       </div>
@@ -202,9 +238,9 @@ export function PlatformSection({
     const scenes: LeaderScene376[] = [
       {
         id: 'cf-solves',
-        label: platformData?.most_correct?.[0] ? `Solved Leader: ${platformData.most_correct[0].name}` : 'Most Problems Solved',
-        stat: platformData?.most_correct?.[0] ? `${platformData.most_correct[0].total_solved} problems solved` : 'Waiting',
-        detail: 'Divisions 1 through 4 weekly problem counts.',
+        label: platformData?.most_correct?.[0] ? `Contest Solves Leader: ${platformData.most_correct[0].name}` : 'Most Contest Solves',
+        stat: platformData?.most_correct?.[0] ? `${platformData.most_correct[0].total_solved} contest problems solved` : 'Waiting',
+        detail: 'Divisions 1 through 4 weekly contest problem counts.',
       },
       {
         id: 'cf-debuts',
@@ -232,7 +268,7 @@ export function PlatformSection({
             <COMP376GlobalLeaders
               eyebrow={eyebrow}
               heading="Codeforces"
-              subtitle="Divisions 1 through 4 weekly standings: problems solved, first-contest debuts, and rating gain."
+              subtitle="Divisions 1 through 4 weekly standings: contest solves, all-time/weekly totals, debuts, and rating gain."
               scenes={scenes}
               statsSlot={
                 <StatsStrip
@@ -266,7 +302,7 @@ export function PlatformSection({
   if (summary.key === 'leetcode') {
     const entries: Array<{ title: string; user?: string }> = [];
     platformData?.most_correct?.slice(0, 4).forEach((r) =>
-      entries.push({ title: `MOST SOLVED · ${firstWord(r.name).toUpperCase()} · ${r.total_solved} SOLVED`, user: r.name })
+      entries.push({ title: `CONTEST SOLVES · ${firstWord(r.name).toUpperCase()} · ${r.total_solved}`, user: r.name })
     );
     platformData?.max_gain?.slice(0, 4).forEach((r) =>
       entries.push({ title: `MAX GAIN · ${firstWord(r.name).toUpperCase()} · ${formatSigned(r.net_delta)} POINTS`, user: r.name })
@@ -402,9 +438,9 @@ export function PlatformSection({
             <COMP202_NeoBrutalism
               eyebrow={eyebrow}
               title="AtCoder"
-              subtitle={`No problem counts shared, still spinning at maximum speed. Current leader: ${topName}.`}
+              subtitle={`No contest problem counts shared, still spinning at maximum speed. Current leader: ${topName}.`}
               tickerItems={[
-                'ZERO PROBLEM COUNTS — PURE RATING VIBES',
+                'ZERO CONTEST PROBLEM COUNTS — PURE RATING VIBES',
                 'BEGINNER CONTEST: HUMBLED ON PROBLEM C',
                 'MATH OVER BRUTE FORCE',
                 'REGULAR CONTEST: PENALTY TIME REGRET',

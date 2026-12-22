@@ -82,7 +82,7 @@ export function OrbitalFanCarousel({
       metric: isInactive ? '0 Contests' : `${formatSigned(c.netDelta)} points`,
       extra: isInactive
         ? `Last competed ${c.weeksMia} ${c.weeksMia === 1 ? 'week' : 'weeks'} ago.`
-        : `Problems solved: ${c.totalSolves} · ${peakText}${c.debutCount ? ` · ${c.debutCount} first-ever ${c.debutCount === 1 ? 'contest' : 'contests'}` : ''}`,
+        : `Contest problems solved: ${c.totalSolves} · ${peakText}${c.debutCount ? ` · ${c.debutCount} first-ever ${c.debutCount === 1 ? 'contest' : 'contests'}` : ''}`,
       ...pal,
     };
   });

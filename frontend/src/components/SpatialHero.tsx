@@ -200,16 +200,16 @@ function buildHeroCards(data: DashboardData | null): HeroCardSpec[] {
 
   return [
     {
-      badge: 'CODEFORCES · MOST SOLVED',
-      metric: cf?.most_correct?.[0] ? `${cf.most_correct[0].total_solved} problems solved` : `${cf?.contest_count ?? 0} contests`,
+      badge: 'CODEFORCES · CONTEST SOLVES',
+      metric: cf?.most_correct?.[0] ? `${cf.most_correct[0].total_solved} contest problems solved` : `${cf?.contest_count ?? 0} contests`,
       title: cf?.most_correct?.[0]?.name || 'Codeforces',
       sub: cf?.most_correct?.[0] ? `@${cf.most_correct[0].handle} · Click to open profile` : 'Divisions 1 through 4',
       bgA: '#081826', bgB: '#122c4a', accent: '#38bdf8',
       userName: cf?.most_correct?.[0]?.name,
     },
     {
-      badge: 'LEETCODE · MOST SOLVED',
-      metric: lc?.most_correct?.[0] ? `${lc.most_correct[0].total_solved} problems solved` : `${lc?.contest_count ?? 0} contests`,
+      badge: 'LEETCODE · CONTEST SOLVES',
+      metric: lc?.most_correct?.[0] ? `${lc.most_correct[0].total_solved} contest problems solved` : `${lc?.contest_count ?? 0} contests`,
       title: lc?.most_correct?.[0]?.name || 'LeetCode',
       sub: lc?.most_correct?.[0] ? `@${lc.most_correct[0].handle} · Click to open profile` : 'Weekly and Biweekly',
       bgA: '#231908', bgB: '#3f2c0d', accent: '#fbbf24',
@@ -365,7 +365,7 @@ export function SpatialHero({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const raycasterRef = useRef(new THREE.Raycaster());
   const [heroPct, setHeroPct] = useState(0);
-  const [focusedLabel, setFocusedLabel] = useState('Codeforces · Most Solved');
+  const [focusedLabel, setFocusedLabel] = useState('Codeforces · Contest Solves');
   const [focusedClickable, setFocusedClickable] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -796,7 +796,7 @@ export function SpatialHero({
               </TurbulenceText>
             </h1>
             <p className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-sm lg:text-base text-slate-200 leading-snug sm:leading-relaxed">
-              Scroll to bring each live card — problems solved, first-contest debuts, rating gains, and inactive streaks —
+              Scroll to bring each live card — contest problems solved, first-contest debuts, rating gains, and inactive streaks —
               to the center.
             </p>
             {webglFailed && (

@@ -23,6 +23,7 @@ function getClientPromise() {
 export async function ensureIndexes(db) {
   const people = db.collection('people');
   const history = db.collection('contest_history');
+  const solvedStats = db.collection('solved_stats');
 
   await Promise.all([
     people.createIndex({ id: 1 }, { unique: true, name: 'idx_people_id' }),
@@ -43,6 +44,11 @@ export async function ensureIndexes(db) {
     ),
     history.createIndex({ contest_ts: -1 }, { name: 'idx_history_ts' }),
     history.createIndex({ person_id: 1, contest_ts: -1 }, { name: 'idx_history_person_ts' }),
+    solvedStats.createIndex(
+      { person_id: 1, platform: 1 },
+      { unique: true, name: 'idx_solved_person_platform' }
+    ),
+    solvedStats.createIndex({ week_start_ts: -1 }, { name: 'idx_solved_week_ts' }),
   ]);
 }
 

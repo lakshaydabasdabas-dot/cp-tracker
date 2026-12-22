@@ -42,6 +42,7 @@ PIN_LOCK_SEC = 15 * 60
 MAX_BODY_BYTES = 16384
 MAX_HTTP_BYTES = 5 * 1024 * 1024
 MAX_NAME_LEN = 80
+MAX_COLLEGE_LEN = 100
 MAX_HANDLE_LEN = 60
 MAX_WEEKS_AGO = 520
 SYNC_COOLDOWN_SEC = 60
@@ -107,10 +108,23 @@ def init_db() -> None:
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(person_id, platform, contest_name, contest_ts)
             );
+            CREATE TABLE IF NOT EXISTS solved_stats (
+                person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+                platform TEXT NOT NULL,
+                handle TEXT NOT NULL,
+                lifetime_solved INTEGER DEFAULT 0,
+                weekly_solved INTEGER DEFAULT 0,
+                week_start_ts INTEGER DEFAULT 0,
+                week_start_snapshot INTEGER DEFAULT 0,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(person_id, platform)
+            );
         """)
         cols = {r[1] for r in conn.execute("PRAGMA table_info(people)").fetchall()}
         if "profile_json" not in cols:
             conn.execute("ALTER TABLE people ADD COLUMN profile_json TEXT DEFAULT '{}'")
+        if "college" not in cols:
+            conn.execute("ALTER TABLE people ADD COLUMN college TEXT DEFAULT ''")
         if "pin_hash" not in cols:
             conn.execute("ALTER TABLE people ADD COLUMN pin_hash TEXT DEFAULT ''")
         if "pin_fails" not in cols:
@@ -461,8 +475,58 @@ def fetch_platform_profile(platform: str, handle: str) -> dict:
     return bundler(handle)[1] or {}
 
 
+def fetch_solved_counts(platform: str, handle: str, week_start_ts: int) -> tuple[int, int | None]:
+    """Return (lifetime_solved, exact_weekly_solved_or_None_if_snapshot_delta_needed)."""
+    h = _quote_handle(handle)
+    if platform == "codeforces":
+        subs = json.loads(_http_get(f"https://codeforces.com/api/user.status?handle={h}&from=1&count=2000")).get("result") or []
+        life: set[tuple] = set()
+        wk: set[tuple] = set()
+        for s in subs:
+            if s.get("verdict") == "OK":
+                prob = s.get("problem") or {}
+                key = (prob.get("contestId"), prob.get("index"), prob.get("name"))
+                life.add(key)
+                if int(s.get("creationTimeSeconds") or 0) >= week_start_ts:
+                    wk.add(key)
+        return len(life), len(wk)
+    if platform == "leetcode":
+        payload = json.dumps({
+            "query": "query($u: String!) { matchedUser(username: $u) { submitStatsGlobal { acSubmissionNum { difficulty count } } } }",
+            "variables": {"u": handle.strip()},
+        }).encode("utf-8")
+        d = json.loads(_http_get("https://leetcode.com/graphql", data=payload, headers={"Content-Type": "application/json"}))
+        nums = (((d.get("data") or {}).get("matchedUser") or {}).get("submitStatsGlobal") or {}).get("acSubmissionNum") or []
+        total = next((int(x.get("count") or 0) for x in nums if x.get("difficulty") == "All"), 0)
+        return total, None
+    if platform == "codechef":
+        body = _http_get(f"https://www.codechef.com/users/{h}")
+        m = re.search(r"Total Problems Solved:\s*(\d+)", body, re.I)
+        return (int(m.group(1)) if m else 0), None
+    if platform == "atcoder":
+        d = json.loads(_http_get(f"https://kenkoooo.com/atcoder/atcoder-api/v3/user/ac_rank?user={h}"))
+        life_cnt = int(d.get("count") or 0) if isinstance(d, dict) else 0
+        wk_set: set[str] = set()
+        try:
+            subs = json.loads(_http_get(f"https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user={h}&from_second={week_start_ts}"))
+            if isinstance(subs, list):
+                for s in subs:
+                    if s.get("result") == "AC" and s.get("problem_id"):
+                        wk_set.add(str(s["problem_id"]))
+        except Exception as exc:
+            _log(f"[atcoder wk subs] {handle}: {exc}")
+        return life_cnt, len(wk_set)
+    if platform == "hackerrank":
+        d = json.loads(_http_get(f"https://www.hackerrank.com/rest/hackers/{h}/badges"))
+        models = d.get("models") if isinstance(d, dict) else []
+        total = sum(int(m.get("solved") or 0) for m in (models or []) if isinstance(m, dict))
+        return total, None
+    return 0, None
+
+
 def sync_all(person_id: int | None = None) -> dict:
     with _SYNC_LOCK:
+        week_start_ts, _, _ = sunday_week_bounds(0)
         with _db() as conn:
             q = (
                 "SELECT * FROM people WHERE id = ? AND COALESCE(member_id, '') NOT LIKE 'DEMO%'"
@@ -470,6 +534,10 @@ def sync_all(person_id: int | None = None) -> dict:
                 else "SELECT * FROM people WHERE COALESCE(member_id, '') NOT LIKE 'DEMO%'"
             )
             people = [dict(r) for r in conn.execute(q, (person_id,) if person_id is not None else ()).fetchall()]
+            prev_stats = {
+                (r["person_id"], r["platform"]): dict(r)
+                for r in conn.execute("SELECT * FROM solved_stats").fetchall()
+            }
 
         synced = 0
         errors: list[str] = []
@@ -483,6 +551,7 @@ def sync_all(person_id: int | None = None) -> dict:
 
             # Fetch all external data outside any SQLite write lock.
             fetched_rows: list[tuple[str, str, list[dict]]] = []
+            fetched_solved: list[tuple[str, str, int, int | None]] = []
             for plat in PLATFORMS:
                 handle = (p.get(plat) or "").strip()
                 if not handle:
@@ -499,6 +568,11 @@ def sync_all(person_id: int | None = None) -> dict:
                     synced += 1
                 except Exception as exc:
                     errors.append(f"{p['name']} ({plat}:{handle}): {exc}")
+                try:
+                    life_cnt, exact_wk = fetch_solved_counts(plat, handle, week_start_ts)
+                    fetched_solved.append((plat, handle, life_cnt, exact_wk))
+                except Exception as exc:
+                    _log(f"[solved_stats] {p['name']} ({plat}:{handle}): {exc}")
 
             with _db() as conn:
                 for plat, handle, hist in fetched_rows:
@@ -524,6 +598,29 @@ def sync_all(person_id: int | None = None) -> dict:
                                 row["rating_delta"], row["problems_solved"], row["rank"],
                             ),
                         )
+                for plat, handle, life_cnt, exact_wk in fetched_solved:
+                    prev = prev_stats.get((p["id"], plat))
+                    if prev and prev.get("week_start_ts") == week_start_ts:
+                        snap = int(prev.get("week_start_snapshot") or life_cnt)
+                    else:
+                        snap = life_cnt
+                    wk_cnt = exact_wk if exact_wk is not None else max(0, life_cnt - snap)
+                    conn.execute(
+                        """
+                        INSERT INTO solved_stats (
+                            person_id, platform, handle, lifetime_solved, weekly_solved,
+                            week_start_ts, week_start_snapshot, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                        ON CONFLICT(person_id, platform) DO UPDATE SET
+                            handle=excluded.handle,
+                            lifetime_solved=excluded.lifetime_solved,
+                            weekly_solved=excluded.weekly_solved,
+                            week_start_ts=excluded.week_start_ts,
+                            week_start_snapshot=excluded.week_start_snapshot,
+                            updated_at=CURRENT_TIMESTAMP
+                        """,
+                        (p["id"], plat, handle, life_cnt, wk_cnt, week_start_ts, snap),
+                    )
                 conn.execute(
                     "UPDATE people SET profile_json = ? WHERE id = ?",
                     (json.dumps(api_profile), p["id"]),
@@ -543,6 +640,7 @@ def sunday_week_bounds(weeks_ago: int = 0) -> tuple[int, int, str]:
 
 
 def get_person_profile(name: str | None = None, person_id: int | None = None) -> dict | None:
+    cur_week_start, _, _ = sunday_week_bounds(0)
     with _db() as conn:
         if person_id is not None:
             row = conn.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
@@ -556,6 +654,7 @@ def get_person_profile(name: str | None = None, person_id: int | None = None) ->
         if row is None:
             return None
         person = {k: row[k] for k in ("id", "name", "codeforces", "leetcode", "codechef", "atcoder", "hackerrank", "created_at")}
+        person["college"] = (row["college"] or "") if "college" in row.keys() else ""
         hist = conn.execute(
             """
             SELECT platform, handle, contest_name, contest_ts, contest_index,
@@ -566,13 +665,27 @@ def get_person_profile(name: str | None = None, person_id: int | None = None) ->
             """,
             (row["id"],),
         ).fetchall()
+        solved_rows = {
+            r["platform"]: dict(r)
+            for r in conn.execute(
+                "SELECT platform, lifetime_solved, weekly_solved, week_start_ts FROM solved_stats WHERE person_id = ?",
+                (row["id"],),
+            ).fetchall()
+        }
 
     contests = [dict(h) for h in hist]
     platform_summary: dict[str, dict] = {}
+    weekly_questions_total = 0
+    lifetime_questions_total = 0
     for p in PLATFORMS:
         handle = (person.get(p) or "").strip()
         p_rows = [c for c in contests if c["platform"] == p]
         ratings = [float(c["new_rating"]) for c in p_rows if c["new_rating"] is not None]
+        st = solved_rows.get(p)
+        life_q = int(st.get("lifetime_solved") or 0) if st else 0
+        wk_q = int(st.get("weekly_solved") or 0) if (st and int(st.get("week_start_ts") or 0) == cur_week_start) else 0
+        weekly_questions_total += wk_q
+        lifetime_questions_total += life_q
         platform_summary[p] = {
             "label": PLATFORM_LABELS[p],
             "handle": handle,
@@ -582,11 +695,15 @@ def get_person_profile(name: str | None = None, person_id: int | None = None) ->
             "peak_rating": max(ratings) if ratings else None,
             "net_delta": round(sum(float(c["rating_delta"] or 0.0) for c in p_rows), 1),
             "total_solved": sum(int(c["problems_solved"] or 0) for c in p_rows),
+            "weekly_solved": wk_q,
+            "lifetime_solved": life_q,
         }
     all_ratings = [float(c["new_rating"]) for c in contests if c["new_rating"] is not None]
     totals = {
         "contests": len(contests),
         "total_solved": sum(int(c["problems_solved"] or 0) for c in contests),
+        "weekly_questions": weekly_questions_total,
+        "lifetime_questions": lifetime_questions_total,
         "peak_rating": max(all_ratings) if all_ratings else 0.0,
         "net_delta": round(sum(float(c["rating_delta"] or 0.0) for c in contests), 1),
     }
@@ -647,6 +764,17 @@ def get_dashboard(weeks_ago: int = 0) -> dict:
                 (end_ts,),
             ).fetchall()
         }
+        solved_rows = [
+            dict(r) for r in conn.execute(
+                """
+                SELECT s.person_id, s.platform, s.handle, s.weekly_solved, s.lifetime_solved, p.name
+                FROM solved_stats s
+                JOIN people p ON p.id = s.person_id
+                WHERE s.week_start_ts = ?
+                """,
+                (start_ts,),
+            ).fetchall()
+        ]
 
     by_platform = {}
     for plat in PLATFORMS:
@@ -690,14 +818,51 @@ def get_dashboard(weeks_ago: int = 0) -> dict:
             reverse=True,
         )[:5]
         max_gain = sorted(members, key=lambda m: m["net_delta"], reverse=True)[:5]
+        plat_q = [
+            {
+                "person_id": r["person_id"],
+                "name": r["name"],
+                "handle": r["handle"],
+                "weekly_solved": int(r["weekly_solved"] or 0),
+                "lifetime_solved": int(r["lifetime_solved"] or 0),
+            }
+            for r in solved_rows
+            if r["platform"] == plat and (int(r["weekly_solved"] or 0) > 0 or int(r["lifetime_solved"] or 0) > 0)
+        ]
+        plat_q.sort(key=lambda x: (x["weekly_solved"], x["lifetime_solved"], x["name"].lower()), reverse=True)
 
         by_platform[plat] = {
             "label": PLATFORM_LABELS[plat],
             "most_correct": most_correct,
+            "most_questions_weekly": plat_q[:5],
             "first_contest": debuts,
             "max_gain": max_gain,
             "contest_count": len(prows),
         }
+
+    q_agg: dict[int, dict] = {}
+    for r in solved_rows:
+        wk = int(r["weekly_solved"] or 0)
+        lf = int(r["lifetime_solved"] or 0)
+        if wk <= 0 and lf <= 0:
+            continue
+        pid = r["person_id"]
+        item = q_agg.setdefault(pid, {
+            "id": pid,
+            "name": r["name"],
+            "weekly_solved": 0,
+            "lifetime_solved": 0,
+            "platforms": [],
+        })
+        item["weekly_solved"] += wk
+        item["lifetime_solved"] += lf
+        if r["platform"] not in item["platforms"]:
+            item["platforms"].append(r["platform"])
+    top_questions_weekly = sorted(
+        q_agg.values(),
+        key=lambda x: (x["weekly_solved"], x["lifetime_solved"]),
+        reverse=True,
+    )[:10]
 
     active_pids = {r["person_id"] for r in week_rows}
     shame_list = []
@@ -728,6 +893,7 @@ def get_dashboard(weeks_ago: int = 0) -> dict:
         "week_label": week_label,
         "weeks_ago": weeks_ago,
         "platforms": by_platform,
+        "top_questions_weekly": top_questions_weekly,
         "wall_of_shame": shame_list,
         "week_contests": week_rows,
         "people": public_people,
@@ -924,6 +1090,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             pin = raw_pin.strip()
 
+            raw_college = body.get("college", "")
+            if raw_college is None:
+                raw_college = ""
+            if not isinstance(raw_college, str):
+                self._send_json({"error": "College Name must be a string."}, 400)
+                return
+            college = raw_college.strip()
+            if len(college) > MAX_COLLEGE_LEN:
+                self._send_json({"error": f"College Name must be at most {MAX_COLLEGE_LEN} characters."}, 400)
+                return
+
             handles: dict[str, str] = {}
             for plat in PLATFORMS:
                 raw_h = body.get(plat, "")
@@ -942,18 +1119,21 @@ class Handler(BaseHTTPRequestHandler):
                         return
                 handles[plat] = h
 
-            if not any(handles.values()):
-                self._send_json({"error": "Display Name and at least one platform ID are required."}, 400)
-                return
-
             with _db() as conn:
                 existing = conn.execute(
                     "SELECT * FROM people WHERE LOWER(name) = LOWER(?)",
                     (name,),
                 ).fetchone()
 
+            if existing is None and not any(handles.values()):
+                self._send_json({"error": "Display Name and at least one platform ID are required."}, 400)
+                return
+
             if existing is not None:
-                # Existing account: verify 8-digit PIN and allow add-only links.
+                if not any(handles.values()) and not college:
+                    self._send_json({"error": "Enter a new platform handle or College Name to update."}, 400)
+                    return
+                # Existing account: verify 8-digit PIN and allow add-only links (+ optional college update).
                 stored_hash = existing["pin_hash"] if "pin_hash" in existing.keys() else ""
                 if not stored_hash:
                     self._send_json(
@@ -1007,43 +1187,53 @@ class Handler(BaseHTTPRequestHandler):
                             return
                         to_add[plat] = h
 
-                if not to_add:
+                cur_college = (existing["college"] or "") if "college" in existing.keys() else ""
+                college_changed = bool(college and college != cur_college)
+
+                if not to_add and not college_changed:
                     self._send_json({"id": existing["id"], "action": "unchanged", "added": [], "synced": 0, "errors": []}, 200)
                     return
 
-                invalid: list[str] = []
-                upstream_err: list[str] = []
-                for plat, h in to_add.items():
-                    status = verify_handle(plat, h)
-                    if status == "not_found":
-                        invalid.append(f"{PLATFORM_LABELS[plat]}:{h}")
-                    elif status == "upstream_error":
-                        upstream_err.append(f"{PLATFORM_LABELS[plat]}:{h}")
-                if upstream_err:
-                    self._send_json(
-                        {"error": f"Unable to verify handle right now (platform unavailable or rate-limited): {', '.join(upstream_err)}"},
-                        503,
-                    )
-                    return
-                if invalid:
-                    self._send_json({"error": f"ID not found on platform: {', '.join(invalid)}"}, 400)
-                    return
+                if to_add:
+                    invalid: list[str] = []
+                    upstream_err: list[str] = []
+                    for plat, h in to_add.items():
+                        status = verify_handle(plat, h)
+                        if status == "not_found":
+                            invalid.append(f"{PLATFORM_LABELS[plat]}:{h}")
+                        elif status == "upstream_error":
+                            upstream_err.append(f"{PLATFORM_LABELS[plat]}:{h}")
+                    if upstream_err:
+                        self._send_json(
+                            {"error": f"Unable to verify handle right now (platform unavailable or rate-limited): {', '.join(upstream_err)}"},
+                            503,
+                        )
+                        return
+                    if invalid:
+                        self._send_json({"error": f"ID not found on platform: {', '.join(invalid)}"}, 400)
+                        return
 
+                update_fields = dict(to_add)
+                if college_changed:
+                    update_fields["college"] = college
                 try:
-                    cols_sql = ", ".join(f"{plat} = ?" for plat in to_add)
-                    vals = [*to_add.values(), existing["id"]]
+                    cols_sql = ", ".join(f"{col} = ?" for col in update_fields)
+                    vals = [*update_fields.values(), existing["id"]]
                     with _db() as conn:
                         conn.execute(f"UPDATE people SET {cols_sql} WHERE id = ?", vals)
                 except sqlite3.IntegrityError:
                     self._send_json({"error": "One of the platform handles is already registered."}, 409)
                     return
 
-                res = sync_all(existing["id"])
+                added_labels = [PLATFORM_LABELS[p] for p in to_add]
+                if college_changed:
+                    added_labels.append("College")
+                res = sync_all(existing["id"]) if to_add else {"synced": 0, "errors": []}
                 self._send_json(
                     {
                         "id": existing["id"],
                         "action": "updated",
-                        "added": [PLATFORM_LABELS[p] for p in to_add],
+                        "added": added_labels,
                         "synced": res["synced"],
                         "errors": [e.split(": ", 1)[0] + ": sync failed" for e in res["errors"]],
                     },
@@ -1085,8 +1275,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with _db() as conn:
                     cur = conn.execute(
-                        "INSERT INTO people (name, pin_hash, codeforces, leetcode, codechef, atcoder, hackerrank) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (name, _hash_pin(pin), handles["codeforces"], handles["leetcode"], handles["codechef"], handles["atcoder"], handles["hackerrank"]),
+                        "INSERT INTO people (name, pin_hash, college, codeforces, leetcode, codechef, atcoder, hackerrank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (name, _hash_pin(pin), college, handles["codeforces"], handles["leetcode"], handles["codechef"], handles["atcoder"], handles["hackerrank"]),
                     )
                     pid = cur.lastrowid
             except sqlite3.IntegrityError:

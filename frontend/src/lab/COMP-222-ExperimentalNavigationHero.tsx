@@ -11,7 +11,7 @@ interface NavItem {
 
 // <----INSERT YOUR TYPOGRAPHY / COPY----->
 const ITEMS: NavItem[] = [
-  { id: 'solves', label: 'SOLVED', hint: 'Most correct this week', color: '#fbbf24' },
+  { id: 'solves', label: 'CONTEST SOLVES', hint: 'Most contest problems solved this week', color: '#fbbf24' },
   { id: 'debuts', label: 'DEBUT', hint: 'First contest rookies', color: '#38bdf8' },
   { id: 'gains', label: 'GAINS', hint: 'Max rating delta', color: '#34d399' },
   { id: 'shame', label: 'INACTIVE', hint: 'Inactive users roster', color: '#fb7185' },
@@ -272,7 +272,7 @@ export default function COMP019ExperimentalNavigationHero({
       ref={outerRef}
       role="region"
       tabIndex={0}
-      aria-label="Most problems solved"
+      aria-label="Most contest problems solved"
       className={`relative w-full ${isScrollMode ? 'min-h-[260vh] overflow-x-clip' : 'min-h-[700px] overflow-hidden'} bg-[#0a0b14] text-[#f8fafc] ${className}`}
     >
       <div
@@ -314,7 +314,7 @@ export default function COMP019ExperimentalNavigationHero({
 
       <div className="relative z-10 flex flex-col items-center gap-4 text-center max-w-2xl">
         <p className="text-xs tracking-[0.38em] uppercase text-[#94a3b8] font-mono font-medium">
-          Most Problems Solved This Week
+          Most Contest Problems Solved This Week
         </p>
         <h1
           onClick={() => onSelectItem?.(safeActiveIdx)}
@@ -329,7 +329,7 @@ export default function COMP019ExperimentalNavigationHero({
       </div>
 
       <nav
-        aria-label="Top problem solvers"
+        aria-label="Top contest problem solvers"
         className="relative z-10 mt-8 w-[264px] h-[264px] sm:w-[320px] sm:h-[320px] md:w-[340px] md:h-[340px] rounded-full border border-white/15 bg-[#111322]/65 backdrop-blur-md flex items-center justify-center shrink-0"
         style={isScrollMode && !reducedMotion ? { transform: `rotate(${orbitAngle}deg)` } : undefined}
       >

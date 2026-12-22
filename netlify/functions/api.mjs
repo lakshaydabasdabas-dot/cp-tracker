@@ -5,6 +5,7 @@ import {
   getPersonProfile,
   HANDLE_RE,
   MAX_BODY_BYTES,
+  MAX_COLLEGE_LEN,
   MAX_HANDLE_LEN,
   MAX_NAME_LEN,
   MAX_WEEKS_AGO,
@@ -152,6 +153,13 @@ export default async function handler(req) {
         }
         const pin = rawPin.trim();
 
+        const rawCollege = body.college ?? '';
+        if (typeof rawCollege !== 'string') return json({ error: 'College Name must be a string.' }, 400);
+        const college = rawCollege.trim();
+        if (college.length > MAX_COLLEGE_LEN) {
+          return json({ error: `College Name must be at most ${MAX_COLLEGE_LEN} characters.` }, 400);
+        }
+
         const handles = {};
         for (const plat of PLATFORMS) {
           const rawH = body[plat] ?? '';
@@ -167,17 +175,21 @@ export default async function handler(req) {
           }
           handles[plat] = h;
         }
-        if (!PLATFORMS.some((p) => handles[p])) {
-          return json({ error: 'Display Name and at least one platform ID are required.' }, 400);
-        }
 
         const db = await getDb();
         const peopleCol = db.collection('people');
         const nameLc = name.toLowerCase();
         const existing = await peopleCol.findOne({ name_lc: nameLc });
 
+        if (!existing && !PLATFORMS.some((p) => handles[p])) {
+          return json({ error: 'Display Name and at least one platform ID are required.' }, 400);
+        }
+
         if (existing) {
-          // Existing account: require valid 8-digit PIN and allow add-only platform links.
+          if (!PLATFORMS.some((p) => handles[p]) && !college) {
+            return json({ error: 'Enter a new platform handle or College Name to update.' }, 400);
+          }
+          // Existing account: require valid 8-digit PIN and allow add-only platform links (+ optional college update).
           if (!existing.pin_hash) {
             return json(
               { error: `Username '${existing.name}' has no Edit PIN set yet. Contact the admin to set your PIN before linking more platforms.` },
@@ -228,25 +240,28 @@ export default async function handler(req) {
           }
 
           const addKeys = Object.keys(toAdd);
-          if (addKeys.length === 0) {
+          const collegeChanged = Boolean(college && college !== String(existing.college || ''));
+          if (addKeys.length === 0 && !collegeChanged) {
             return json({ id: existing.id, action: 'unchanged', added: [], synced: 0, errors: [] }, 200);
           }
 
-          const invalid = [];
-          const upstreamErr = [];
-          for (const plat of addKeys) {
-            const status = await verifyHandle(plat, toAdd[plat]);
-            if (status === 'not_found') invalid.push(`${PLATFORM_LABELS[plat]}:${toAdd[plat]}`);
-            else if (status === 'upstream_error') upstreamErr.push(`${PLATFORM_LABELS[plat]}:${toAdd[plat]}`);
-          }
-          if (upstreamErr.length > 0) {
-            return json(
-              { error: `Unable to verify handle right now (platform unavailable or rate-limited): ${upstreamErr.join(', ')}` },
-              503
-            );
-          }
-          if (invalid.length > 0) {
-            return json({ error: `ID not found on platform: ${invalid.join(', ')}` }, 400);
+          if (addKeys.length > 0) {
+            const invalid = [];
+            const upstreamErr = [];
+            for (const plat of addKeys) {
+              const status = await verifyHandle(plat, toAdd[plat]);
+              if (status === 'not_found') invalid.push(`${PLATFORM_LABELS[plat]}:${toAdd[plat]}`);
+              else if (status === 'upstream_error') upstreamErr.push(`${PLATFORM_LABELS[plat]}:${toAdd[plat]}`);
+            }
+            if (upstreamErr.length > 0) {
+              return json(
+                { error: `Unable to verify handle right now (platform unavailable or rate-limited): ${upstreamErr.join(', ')}` },
+                503
+              );
+            }
+            if (invalid.length > 0) {
+              return json({ error: `ID not found on platform: ${invalid.join(', ')}` }, 400);
+            }
           }
 
           const setFields = {};
@@ -254,6 +269,7 @@ export default async function handler(req) {
             setFields[plat] = toAdd[plat];
             setFields[`${plat}_lc`] = toAdd[plat].toLowerCase();
           }
+          if (collegeChanged) setFields.college = college;
           try {
             await peopleCol.updateOne({ id: existing.id }, { $set: setFields });
           } catch (err) {
@@ -263,12 +279,14 @@ export default async function handler(req) {
             throw err;
           }
 
-          const res = await syncAll(existing.id);
+          const addedLabels = addKeys.map((p) => PLATFORM_LABELS[p]);
+          if (collegeChanged) addedLabels.push('College');
+          const res = addKeys.length > 0 ? await syncAll(existing.id) : { synced: 0, errors: [] };
           return json(
             {
               id: existing.id,
               action: 'updated',
-              added: addKeys.map((p) => PLATFORM_LABELS[p]),
+              added: addedLabels,
               synced: res.synced,
               errors: res.errors.map((e) => e.split(': ', 1)[0] + ': sync failed'),
             },
@@ -311,6 +329,7 @@ export default async function handler(req) {
           member_id: null,
           name,
           name_lc: nameLc,
+          college,
           pin_hash: hashPin(pin),
           pin_fails: 0,
           pin_locked_until: 0,

@@ -14,6 +14,7 @@ export const HANDLE_RE = /^[A-Za-z0-9._-]+$/;
 export const MAX_BODY_BYTES = 16384;
 export const MAX_HTTP_BYTES = 5 * 1024 * 1024;
 export const MAX_NAME_LEN = 80;
+export const MAX_COLLEGE_LEN = 100;
 export const MAX_HANDLE_LEN = 60;
 export const MAX_WEEKS_AGO = 520;
 export const SYNC_COOLDOWN_SEC = 60;
@@ -385,6 +386,69 @@ const BUNDLERS = {
   hackerrank: fetchHackerrankBundle,
 };
 
+export async function fetchSolvedCounts(platform, handle, weekStartTs) {
+  const h = quoteHandle(handle);
+  if (platform === 'codeforces') {
+    const subs = JSON.parse(await httpGet(`https://codeforces.com/api/user.status?handle=${h}&from=1&count=2000`))?.result || [];
+    const life = new Set();
+    const wk = new Set();
+    for (const s of subs) {
+      if (s?.verdict === 'OK') {
+        const prob = s.problem || {};
+        const key = `${prob.contestId ?? ''}|${prob.index ?? ''}|${prob.name ?? ''}`;
+        life.add(key);
+        if (Math.trunc(Number(s.creationTimeSeconds || 0)) >= weekStartTs) wk.add(key);
+      }
+    }
+    return [life.size, wk.size];
+  }
+  if (platform === 'leetcode') {
+    const d = JSON.parse(
+      await httpGet('https://leetcode.com/graphql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: 'query($u: String!) { matchedUser(username: $u) { submitStatsGlobal { acSubmissionNum { difficulty count } } } }',
+          variables: { u: String(handle || '').trim() },
+        }),
+      })
+    );
+    const nums = d?.data?.matchedUser?.submitStatsGlobal?.acSubmissionNum || [];
+    const all = nums.find((x) => x?.difficulty === 'All');
+    return [Math.trunc(Number(all?.count || 0)), null];
+  }
+  if (platform === 'codechef') {
+    const body = await httpGet(`https://www.codechef.com/users/${h}`);
+    const m = /Total Problems Solved:\s*(\d+)/i.exec(body);
+    return [m ? Math.trunc(Number(m[1])) : 0, null];
+  }
+  if (platform === 'atcoder') {
+    const d = JSON.parse(await httpGet(`https://kenkoooo.com/atcoder/atcoder-api/v3/user/ac_rank?user=${h}`));
+    const lifeCnt = Math.trunc(Number(d?.count || 0));
+    const wkSet = new Set();
+    try {
+      const subs = JSON.parse(
+        await httpGet(`https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions?user=${h}&from_second=${weekStartTs}`)
+      );
+      if (Array.isArray(subs)) {
+        for (const s of subs) {
+          if (s?.result === 'AC' && s.problem_id) wkSet.add(String(s.problem_id));
+        }
+      }
+    } catch (err) {
+      console.error(`[atcoder wk subs] ${handle}:`, err.message);
+    }
+    return [lifeCnt, wkSet.size];
+  }
+  if (platform === 'hackerrank') {
+    const d = JSON.parse(await httpGet(`https://www.hackerrank.com/rest/hackers/${h}/badges`));
+    const models = Array.isArray(d?.models) ? d.models : [];
+    const total = models.reduce((sum, m) => sum + Math.trunc(Number(m?.solved || 0)), 0);
+    return [total, null];
+  }
+  return [0, null];
+}
+
 export function sundayWeekBounds(weeksAgo = 0) {
   const nowUtcMs = Date.now();
   const ist = new Date(nowUtcMs + IST_OFFSET_MS);
@@ -413,8 +477,8 @@ function parseCreatedTs(val) {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
-function serializePerson(doc) {
-  return {
+function serializePerson(doc, includePrivate = false) {
+  const out = {
     id: doc.id,
     name: doc.name,
     codeforces: doc.codeforces || '',
@@ -424,6 +488,8 @@ function serializePerson(doc) {
     hackerrank: doc.hackerrank || '',
     created_at: doc.created_at || '',
   };
+  if (includePrivate) out.college = doc.college || '';
+  return out;
 }
 
 function normalizeProfile(raw) {
@@ -443,6 +509,8 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
   const db = await getDb();
   const peopleCol = db.collection('people');
   const historyCol = db.collection('contest_history');
+  const solvedCol = db.collection('solved_stats');
+  const { startTs: weekStartTs } = sundayWeekBounds(0);
 
   const query = {
     $or: [{ member_id: null }, { member_id: { $not: /^DEMO/ } }],
@@ -453,6 +521,10 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
     cursor = cursor.limit(maxUsers);
   }
   const people = await cursor.toArray();
+  const prevDocs = people.length
+    ? await solvedCol.find({ person_id: { $in: people.map((p) => p.id) } }).toArray()
+    : [];
+  const prevStats = new Map(prevDocs.map((d) => [`${d.person_id}|${d.platform}`, d]));
 
   let synced = 0;
   let usersProcessed = 0;
@@ -472,12 +544,20 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
       activePlats.push([plat, handle]);
     }
 
-    const settled = await Promise.allSettled(
-      activePlats.map(async ([plat, handle]) => {
-        const [hist, extra] = await BUNDLERS[plat](handle);
-        return { plat, handle, hist, extra };
-      })
-    );
+    const [settled, solvedSettled] = await Promise.all([
+      Promise.allSettled(
+        activePlats.map(async ([plat, handle]) => {
+          const [hist, extra] = await BUNDLERS[plat](handle);
+          return { plat, handle, hist, extra };
+        })
+      ),
+      Promise.allSettled(
+        activePlats.map(async ([plat, handle]) => {
+          const [lifeCnt, exactWk] = await fetchSolvedCounts(plat, handle, weekStartTs);
+          return { plat, handle, lifeCnt, exactWk };
+        })
+      ),
+    ]);
 
     const fetchedRows = [];
     for (let i = 0; i < settled.length; i++) {
@@ -494,6 +574,39 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
       } else {
         errors.push(`${p.name} (${plat}:${handle}): ${res.reason?.message || res.reason}`);
       }
+    }
+
+    const solvedOps = [];
+    for (let i = 0; i < solvedSettled.length; i++) {
+      const res = solvedSettled[i];
+      const [plat, handle] = activePlats[i];
+      if (res.status !== 'fulfilled') {
+        console.error(`[solved_stats] ${p.name} (${plat}:${handle}):`, res.reason?.message || res.reason);
+        continue;
+      }
+      const { lifeCnt, exactWk } = res.value;
+      const prev = prevStats.get(`${p.id}|${plat}`);
+      const snap =
+        prev && Number(prev.week_start_ts) === weekStartTs
+          ? Math.trunc(Number(prev.week_start_snapshot ?? lifeCnt))
+          : lifeCnt;
+      const wkCnt = exactWk !== null ? exactWk : Math.max(0, lifeCnt - snap);
+      solvedOps.push({
+        updateOne: {
+          filter: { person_id: p.id, platform: plat },
+          update: {
+            $set: {
+              handle,
+              lifetime_solved: lifeCnt,
+              weekly_solved: wkCnt,
+              week_start_ts: weekStartTs,
+              week_start_snapshot: snap,
+              updated_at: nowIso,
+            },
+          },
+          upsert: true,
+        },
+      });
     }
 
     const ops = [];
@@ -537,6 +650,9 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
     if (ops.length > 0) {
       await historyCol.bulkWrite(ops, { ordered: false });
     }
+    if (solvedOps.length > 0) {
+      await solvedCol.bulkWrite(solvedOps, { ordered: false });
+    }
     await peopleCol.updateOne(
       { id: p.id },
       { $set: { profile_json: apiProfile, last_synced_at: Math.floor(Date.now() / 1000) } }
@@ -565,21 +681,36 @@ export async function getPersonProfile({ name = null, personId = null } = {}) {
   }
   if (!row) return null;
 
-  const person = serializePerson(row);
-  const hist = await db
-    .collection('contest_history')
-    .find(
-      { person_id: row.id },
-      { projection: { _id: 0, person_id: 0, updated_at: 0 } }
-    )
-    .sort({ contest_ts: -1, contest_index: -1 })
-    .toArray();
+  const person = serializePerson(row, true);
+  const { startTs: curWeekStartTs } = sundayWeekBounds(0);
+  const [hist, solvedDocs] = await Promise.all([
+    db
+      .collection('contest_history')
+      .find(
+        { person_id: row.id },
+        { projection: { _id: 0, person_id: 0, updated_at: 0 } }
+      )
+      .sort({ contest_ts: -1, contest_index: -1 })
+      .toArray(),
+    db
+      .collection('solved_stats')
+      .find({ person_id: row.id }, { projection: { _id: 0 } })
+      .toArray(),
+  ]);
+  const solvedByPlat = new Map(solvedDocs.map((d) => [d.platform, d]));
 
   const platformSummary = {};
+  let weeklyQuestionsTotal = 0;
+  let lifetimeQuestionsTotal = 0;
   for (const p of PLATFORMS) {
     const handle = person[p].trim();
     const pRows = hist.filter((c) => c.platform === p);
     const ratings = pRows.filter((c) => c.new_rating !== null && c.new_rating !== undefined).map((c) => Number(c.new_rating));
+    const st = solvedByPlat.get(p);
+    const lifeQ = st ? Math.trunc(Number(st.lifetime_solved || 0)) : 0;
+    const wkQ = st && Number(st.week_start_ts) === curWeekStartTs ? Math.trunc(Number(st.weekly_solved || 0)) : 0;
+    weeklyQuestionsTotal += wkQ;
+    lifetimeQuestionsTotal += lifeQ;
     platformSummary[p] = {
       label: PLATFORM_LABELS[p],
       handle,
@@ -589,6 +720,8 @@ export async function getPersonProfile({ name = null, personId = null } = {}) {
       peak_rating: ratings.length ? Math.max(...ratings) : null,
       net_delta: round1(pRows.reduce((s, c) => s + Number(c.rating_delta || 0), 0)),
       total_solved: pRows.reduce((s, c) => s + Math.trunc(Number(c.problems_solved || 0)), 0),
+      weekly_solved: wkQ,
+      lifetime_solved: lifeQ,
     };
   }
   const allRatings = hist.filter((c) => c.new_rating !== null && c.new_rating !== undefined).map((c) => Number(c.new_rating));
@@ -598,6 +731,8 @@ export async function getPersonProfile({ name = null, personId = null } = {}) {
     totals: {
       contests: hist.length,
       total_solved: hist.reduce((s, c) => s + Math.trunc(Number(c.problems_solved || 0)), 0),
+      weekly_questions: weeklyQuestionsTotal,
+      lifetime_questions: lifetimeQuestionsTotal,
       peak_rating: allRatings.length ? Math.max(...allRatings) : 0.0,
       net_delta: round1(hist.reduce((s, c) => s + Number(c.rating_delta || 0), 0)),
     },
@@ -611,10 +746,10 @@ export async function getDashboard(weeksAgo = 0) {
   const refTs = Math.min(Math.floor(Date.now() / 1000), endTs);
   const db = await getDb();
 
-  const [rawPeople, rawWeekRows, lastAgg] = await Promise.all([
+  const [rawPeople, rawWeekRows, lastAgg, rawSolvedDocs] = await Promise.all([
     db
       .collection('people')
-      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0, last_synced_at: 0 } })
+      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0, last_synced_at: 0, college: 0 } })
       .sort({ id: -1 })
       .toArray(),
     db
@@ -632,9 +767,16 @@ export async function getDashboard(weeksAgo = 0) {
         { $group: { _id: '$person_id', last_ts: { $max: '$contest_ts' } } },
       ])
       .toArray(),
+    db
+      .collection('solved_stats')
+      .find({ week_start_ts: startTs }, { projection: { _id: 0, updated_at: 0 } })
+      .toArray(),
   ]);
 
   const peopleById = new Map(rawPeople.map((p) => [p.id, p]));
+  const solvedRows = rawSolvedDocs
+    .filter((r) => peopleById.has(r.person_id))
+    .map((r) => ({ ...r, name: peopleById.get(r.person_id).name }));
   const weekRows = rawWeekRows
     .filter((r) => peopleById.has(r.person_id))
     .map((r) => ({ ...r, name: peopleById.get(r.person_id).name }));
@@ -685,17 +827,47 @@ export async function getDashboard(weeksAgo = 0) {
     }
 
     const members = [...agg.values()];
+    const platQ = solvedRows
+      .filter((r) => r.platform === plat && (Number(r.weekly_solved || 0) > 0 || Number(r.lifetime_solved || 0) > 0))
+      .map((r) => ({
+        person_id: r.person_id,
+        name: r.name,
+        handle: r.handle,
+        weekly_solved: Math.trunc(Number(r.weekly_solved || 0)),
+        lifetime_solved: Math.trunc(Number(r.lifetime_solved || 0)),
+      }))
+      .sort((a, b) => b.weekly_solved - a.weekly_solved || b.lifetime_solved - a.lifetime_solved || a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .slice(0, 5);
     byPlatform[plat] = {
       label: PLATFORM_LABELS[plat],
       most_correct: members
         .filter((m) => m.has_solved)
         .sort((a, b) => b.total_solved - a.total_solved || b.net_delta - a.net_delta)
         .slice(0, 5),
+      most_questions_weekly: platQ,
       first_contest: debuts,
       max_gain: [...members].sort((a, b) => b.net_delta - a.net_delta).slice(0, 5),
       contest_count: prows.length,
     };
   }
+
+  const qAgg = new Map();
+  for (const r of solvedRows) {
+    const wk = Math.trunc(Number(r.weekly_solved || 0));
+    const lf = Math.trunc(Number(r.lifetime_solved || 0));
+    if (wk <= 0 && lf <= 0) continue;
+    let entry = qAgg.get(r.person_id);
+    if (!entry) {
+      entry = { id: r.person_id, name: r.name, weekly_solved: 0, lifetime_solved: 0, platforms: [] };
+      qAgg.set(r.person_id, entry);
+    }
+    entry.weekly_solved += wk;
+    entry.lifetime_solved += lf;
+    if (!entry.platforms.includes(r.platform)) entry.platforms.push(r.platform);
+  }
+  const topQuestionsWeekly = [...qAgg.values()]
+    .sort((a, b) => b.weekly_solved - a.weekly_solved || b.lifetime_solved - a.lifetime_solved)
+    .slice(0, 10);
 
   const activePids = new Set(weekRows.map((r) => r.person_id));
   const shameList = [];
@@ -724,8 +896,9 @@ export async function getDashboard(weeksAgo = 0) {
     week_label: weekLabel,
     weeks_ago: weeksAgo,
     platforms: byPlatform,
+    top_questions_weekly: topQuestionsWeekly,
     wall_of_shame: shameList,
     week_contests: weekRows,
-    people: rawPeople.map(serializePerson),
+    people: rawPeople.map((p) => serializePerson(p, false)),
   };
 }
