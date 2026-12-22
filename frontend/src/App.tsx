@@ -427,7 +427,7 @@ export default function App() {
             <SpatialFluxButton
               tone="dark"
               onClick={() => setSelectedPerson(null)}
-              className="px-3.5 py-2 text-xs shrink-0 whitespace-nowrap"
+              className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs shrink-0 whitespace-nowrap"
             >
               <X className="w-4 h-4" />
               <span>Back to Public</span>

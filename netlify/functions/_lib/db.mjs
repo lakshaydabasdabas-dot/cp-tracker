@@ -2,8 +2,6 @@ import { MongoClient } from 'mongodb';
 
 export const PLATFORMS = ['codeforces', 'leetcode', 'codechef', 'atcoder', 'hackerrank'];
 
-let _indexesReady = null;
-
 function getClientPromise() {
   const uri = (process.env.MONGODB_URI || '').trim();
   if (!uri) {
@@ -11,7 +9,7 @@ function getClientPromise() {
   }
   if (!globalThis.__cpTrackerMongoPromise) {
     const client = new MongoClient(uri, {
-      maxPoolSize: 5,
+      maxPoolSize: 3,
       serverSelectionTimeoutMS: 8000,
     });
     globalThis.__cpTrackerMongoPromise = client.connect().catch((err) => {
@@ -52,13 +50,13 @@ export async function getDb() {
   const client = await getClientPromise();
   const dbName = (process.env.MONGODB_DB || 'cp_tracker').trim() || 'cp_tracker';
   const db = client.db(dbName);
-  if (!_indexesReady) {
-    _indexesReady = ensureIndexes(db).catch((err) => {
-      _indexesReady = null;
+  if (!globalThis.__cpTrackerIndexesReady) {
+    globalThis.__cpTrackerIndexesReady = ensureIndexes(db).catch((err) => {
+      globalThis.__cpTrackerIndexesReady = null;
       throw err;
     });
   }
-  await _indexesReady;
+  await globalThis.__cpTrackerIndexesReady;
   return db;
 }
 

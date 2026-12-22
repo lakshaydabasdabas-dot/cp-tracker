@@ -9,12 +9,14 @@ export function LazyViewportMount({
   children,
   minHeight = 620,
   reserveHeight,
+  reserveClassName = '',
   bg = '#06070A',
   label,
 }: {
   children: React.ReactNode;
   minHeight?: number;
   reserveHeight?: string;
+  reserveClassName?: string;
   bg?: string;
   label?: string;
 }) {
@@ -70,21 +72,24 @@ export function LazyViewportMount({
     return () => ro?.disconnect();
   }, [visible]);
 
+  const useClass = !measuredHeightRef.current && Boolean(reserveClassName);
   const fallbackHeight = measuredHeightRef.current
     ? `${measuredHeightRef.current}px`
-    : reserveHeight || `max(100vh, ${minHeight}px)`;
+    : useClass
+      ? undefined
+      : reserveHeight || `max(100vh, ${minHeight}px)`;
 
   return (
     <div
       ref={ref}
       style={{ minHeight: visible ? undefined : fallbackHeight, backgroundColor: bg }}
-      className="relative w-full min-h-screen"
+      className={`relative w-full min-h-screen ${!visible && useClass ? reserveClassName : ''}`}
     >
       {visible ? (
         children
       ) : (
         <div
-          className="flex items-center justify-center font-mono text-xs tracking-[0.2em] uppercase text-white/35 min-h-screen"
+          className={`flex items-center justify-center font-mono text-xs tracking-[0.2em] uppercase text-white/35 min-h-screen ${useClass ? reserveClassName : ''}`}
           style={{ minHeight: fallbackHeight }}
         >
           {label || 'SCROLL TO ACTIVATE STAGE'}

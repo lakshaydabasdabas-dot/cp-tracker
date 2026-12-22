@@ -29,29 +29,44 @@ export function quoteHandle(handle) {
   return encodeURIComponent(h);
 }
 
-async function httpGet(url, { method = 'GET', body, headers } = {}) {
-  const res = await fetch(url, {
-    method,
-    body,
-    headers: { 'User-Agent': USER_AGENT, ...(headers || {}) },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    const err = new Error(`HTTP ${res.status}`);
-    err.status = res.status;
+async function httpGet(url, { method = 'GET', body, headers, retries = 1 } = {}) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    let res;
     try {
-      const txt = await res.text();
-      err.body = txt.slice(0, 4096);
-    } catch {
-      err.body = '';
+      res = await fetch(url, {
+        method,
+        body,
+        headers: { 'User-Agent': USER_AGENT, ...(headers || {}) },
+        signal: AbortSignal.timeout(12000),
+      });
+    } catch (err) {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
+      throw err;
     }
-    throw err;
+    if (!res.ok) {
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      try {
+        const txt = await res.text();
+        err.body = txt.slice(0, 4096);
+      } catch {
+        err.body = '';
+      }
+      throw err;
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > MAX_HTTP_BYTES) {
+      throw new Error('Upstream response exceeded 5 MB limit');
+    }
+    return new TextDecoder('utf-8').decode(buf);
   }
-  const buf = await res.arrayBuffer();
-  if (buf.byteLength > MAX_HTTP_BYTES) {
-    throw new Error('Upstream response exceeded 5 MB limit');
-  }
-  return new TextDecoder('utf-8').decode(buf);
 }
 
 export function parseCodechefAllRating(body) {
@@ -445,8 +460,7 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
   const startedAt = Date.now();
   const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-  for (const p of people) {
-    if (budgetMs && usersProcessed > 0 && Date.now() - startedAt >= budgetMs) break;
+  const syncOnePerson = async (p) => {
     const apiProfile = { ...normalizeProfile(p.profile_json) };
     const activePlats = [];
     for (const plat of PLATFORMS) {
@@ -528,6 +542,12 @@ export async function syncAll(personId = null, { maxUsers = null, budgetMs = nul
       { $set: { profile_json: apiProfile, last_synced_at: Math.floor(Date.now() / 1000) } }
     );
     usersProcessed += 1;
+  };
+
+  // Sync 2 users concurrently to double throughput without hammering upstream APIs.
+  for (let i = 0; i < people.length; i += 2) {
+    if (budgetMs && usersProcessed > 0 && Date.now() - startedAt >= budgetMs) break;
+    await Promise.all(people.slice(i, i + 2).map(syncOnePerson));
   }
   return { synced, usersProcessed, errors };
 }

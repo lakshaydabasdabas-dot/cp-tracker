@@ -270,7 +270,7 @@ export function AwwwardsShowcase({
   return (
     <div className="w-full">
       {/* 01: Global Weekly Leader Story */}
-      <LazyViewportMount minHeight={520} reserveHeight="100vh" bg="#06070A" label="LOADING WEEKLY LEADER">
+      <LazyViewportMount minHeight={520} reserveClassName="min-h-[880px] lg:min-h-screen" bg="#06070A" label="LOADING WEEKLY LEADER">
         <COMP251TextStory
           story={storyWords}
           labels={storyLabels}
@@ -371,7 +371,7 @@ export function AwwwardsShowcase({
       <OrbitalFanCarousel data={data} onSelectPerson={onSelectPerson} />
 
       {/* 14: Public Leaderboard Overview + Searchable All Registered Users */}
-      <LazyViewportMount minHeight={620} reserveHeight="115vh" bg="#F5F3EE" label="LOADING USERS OVERVIEW">
+      <LazyViewportMount minHeight={620} reserveClassName="min-h-[1380px] sm:min-h-[1310px] lg:min-h-screen" bg="#F5F3EE" label="LOADING USERS OVERVIEW">
         <COMP121_SwissInternationalDataViz
           id="sec-all-users"
           aria-label="Public Users Overview"
