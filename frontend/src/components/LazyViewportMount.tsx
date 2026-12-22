@@ -83,13 +83,13 @@ export function LazyViewportMount({
     <div
       ref={ref}
       style={{ minHeight: visible ? undefined : fallbackHeight, backgroundColor: bg }}
-      className={`relative w-full min-h-screen ${!visible && useClass ? reserveClassName : ''}`}
+      className={`relative w-full ${!visible && useClass ? reserveClassName : 'min-h-screen'}`}
     >
       {visible ? (
         children
       ) : (
         <div
-          className={`flex items-center justify-center font-mono text-xs tracking-[0.2em] uppercase text-white/35 min-h-screen ${useClass ? reserveClassName : ''}`}
+          className={`flex items-center justify-center font-mono text-xs tracking-[0.2em] uppercase text-white/35 ${useClass ? reserveClassName : 'min-h-screen'}`}
           style={{ minHeight: fallbackHeight }}
         >
           {label || 'SCROLL TO ACTIVATE STAGE'}
