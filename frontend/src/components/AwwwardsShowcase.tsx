@@ -307,7 +307,7 @@ export function AwwwardsShowcase({
       </LazyViewportMount>
 
       {/* 04: Top 5 Highest Rated Active Players */}
-      <LazyViewportMount minHeight={620} reserveHeight="260vh" bg="#060812" label="LOADING HIGHEST RATED">
+      <LazyViewportMount minHeight={620} reserveClassName="min-h-[880px] lg:min-h-[260vh]" bg="#060812" label="LOADING HIGHEST RATED">
         <InteractionModeContext.Provider value="scroll">
           <COMP234Spatial3DNavigation
             items={highestRated234}
@@ -430,7 +430,7 @@ export function AwwwardsShowcase({
       </LazyViewportMount>
 
       {/* 15: Inactive Users */}
-      <LazyViewportMount minHeight={640} reserveHeight="250vh" bg="#120608" label="LOADING INACTIVE CODERS">
+      <LazyViewportMount minHeight={640} reserveClassName="min-h-[880px] lg:min-h-[250vh]" bg="#120608" label="LOADING INACTIVE CODERS">
         <InteractionModeContext.Provider value="scroll">
           <GenerativeProceduralGallery283
             items={miaCards283}
@@ -478,7 +478,7 @@ export function AwwwardsShowcase({
       </LazyViewportMount>
 
       {/* 16: Rating Tier Distribution */}
-      <LazyViewportMount minHeight={600} reserveHeight="250vh" bg="#050507" label="LOADING RATING TIERS">
+      <LazyViewportMount minHeight={600} reserveClassName="min-h-[860px] lg:min-h-[250vh]" bg="#050507" label="LOADING RATING TIERS">
         <InteractionModeContext.Provider value="scroll">
           <COMP362OrbitalNav
             eyebrow="RATING TIERS"

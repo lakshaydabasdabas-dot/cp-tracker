@@ -516,23 +516,35 @@ export function SpatialHero({
       const seqNorm = THREE.MathUtils.clamp((smoothScroll - 0.06) / 0.92, 0, 1);
       const focusIdx = seqNorm * (cardCount - 1);
 
+      // Fit the focused 3D card cleanly inside narrow portrait phones/tablets; keep desktop framing untouched.
+      const aspect = Math.max(0.32, camera.aspect);
+      const isPortrait = aspect < 1.0;
+      const isNarrow = aspect < 1.25;
+      const halfTanFov = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const minFitDist = (1.65 / (2 * halfTanFov * aspect)) / (isPortrait ? 0.60 : 0.78);
+      const focusX = isPortrait ? 0 : isNarrow ? 0.45 : 0.85;
+      const focusY = isPortrait ? -0.18 : 0;
+      const focusZ = isPortrait ? Math.min(5.15, camera.position.z - minFitDist) : isNarrow ? Math.min(5.15, camera.position.z - minFitDist * 0.88) : 5.15;
+      const spreadX = isPortrait ? 0.52 : isNarrow ? 0.78 : 1.0;
+      const focusScaleMul = isPortrait ? 0.8 : 1.0;
+
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
         const d = i - focusIdx;
         const focus = scrollEngage * Math.exp(-(d * d) * 2.4);
         const centerPull = THREE.MathUtils.smoothstep(scrollEngage * Math.exp(-(d * d) * 1.4), 0.15, 0.72);
 
-        const baseTx = c.baseX + smoothMouse.x * 0.9 * (1 - scrollEngage * 0.7);
+        const baseTx = c.baseX * spreadX + smoothMouse.x * 0.9 * spreadX * (1 - scrollEngage * 0.7);
         const baseTy = c.baseY + smoothMouse.y * 0.65 * (1 - scrollEngage * 0.7);
         const baseTz = c.baseZ + Math.sin(t * c.floatSpeed + c.floatOffset) * 0.4 - scrollEngage * (1 - focus) * 1.4;
 
-        const tx = THREE.MathUtils.lerp(baseTx, 0.85, centerPull);
-        const ty = THREE.MathUtils.lerp(baseTy, 0, centerPull);
-        const tz = THREE.MathUtils.lerp(baseTz, 5.15, centerPull);
+        const tx = THREE.MathUtils.lerp(baseTx, focusX, centerPull);
+        const ty = THREE.MathUtils.lerp(baseTy, focusY, centerPull);
+        const tz = THREE.MathUtils.lerp(baseTz, focusZ - Math.abs(d) * 0.45, centerPull);
         const targetRX = THREE.MathUtils.lerp(c.baseRX + smoothMouse.y * 0.2, 0, centerPull);
         const targetRY = THREE.MathUtils.lerp(c.baseRY + smoothMouse.x * 0.2, Math.sin(t * 0.7 + i) * 0.1 * focus, centerPull);
         // 85% of previous max focused card enlargement (1.16 * 0.85 ≈ 0.986)
-        const targetScale = (1 + centerPull * 0.16) * (1 - centerPull * 0.15) - scrollEngage * (1 - centerPull) * 0.16;
+        const targetScale = ((1 + centerPull * 0.16) * (1 - centerPull * 0.15) - scrollEngage * (1 - centerPull) * 0.16) * (isPortrait ? THREE.MathUtils.lerp(0.82, focusScaleMul, centerPull) : 1);
 
         const lerpFactor = reduced ? 1 : scrollEngage > 0.05 ? 0.3 : 0.07;
         c.mesh.position.x += (tx - c.mesh.position.x) * lerpFactor;
@@ -749,13 +761,13 @@ export function SpatialHero({
                       setLookupName(e.target.value);
                       if (lookupError) onClearLookupError?.();
                     }}
-                    placeholder="Search registered name"
+                    placeholder="Search name"
                     aria-label="Open private user data by unique name"
                     aria-describedby={lookupError ? 'hero-lookup-err' : undefined}
-                    className="w-full min-w-0 sm:w-56 pl-8 pr-2.5 py-1.5 sm:py-2 rounded-xl bg-black/65 border border-indigo-400/35 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00FFA3]"
+                    className="w-full min-w-0 sm:w-56 pl-8 pr-2 py-1.5 sm:py-2 rounded-xl bg-black/65 border border-indigo-400/35 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00FFA3]"
                   />
                 </div>
-                <SpatialFluxButton type="submit" tone="ghost" className="px-3 py-1.5 sm:py-2 text-xs">
+                <SpatialFluxButton type="submit" tone="ghost" className="px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs">
                   Open
                 </SpatialFluxButton>
               </form>
@@ -767,7 +779,7 @@ export function SpatialHero({
               <SpatialFluxButton
                 tone="mercury"
                 onClick={onOpenRegister}
-                className="px-3.5 py-1.5 sm:px-5 sm:py-2.5 text-xs sm:text-sm shrink-0"
+                className="px-2.5 sm:px-5 py-1.5 sm:py-2.5 text-[11px] sm:text-sm shrink-0"
               >
                 <Plus className="w-4 h-4 stroke-[2.75]" />
                 <span>Register Accounts</span>
@@ -776,14 +788,14 @@ export function SpatialHero({
           </div>
         </div>
 
-        <div className="relative z-10 max-w-7xl w-full mx-auto px-3 sm:px-8 my-auto pointer-events-none">
-          <div className="max-w-xl bg-[#06070A]/65 backdrop-blur-[3px] p-4 sm:p-6 rounded-2xl border border-white/10 pointer-events-auto">
-            <h1 className="text-[clamp(1.9rem,4.6vw,4rem)] font-black tracking-tight leading-[0.98] pointer-events-auto">
+        <div className="relative z-10 max-w-7xl w-full mx-auto px-3 sm:px-8 mt-3 mb-auto lg:my-auto pointer-events-none">
+          <div className="max-w-xl bg-[#06070A]/72 backdrop-blur-[3px] p-3 sm:p-5 lg:p-6 rounded-2xl border border-white/10 pointer-events-auto">
+            <h1 className="text-[clamp(1.55rem,4.6vw,4rem)] font-black tracking-tight leading-[0.98] pointer-events-auto">
               <TurbulenceText intensity={22}>
                 Weekly Contest <span className="text-[#818cf8]">Leaderboard</span>
               </TurbulenceText>
             </h1>
-            <p className="mt-2.5 sm:mt-3 text-sm sm:text-base text-slate-200 leading-relaxed">
+            <p className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-sm lg:text-base text-slate-200 leading-snug sm:leading-relaxed">
               Scroll to bring each live card — problems solved, first-contest debuts, rating gains, and inactive streaks —
               to the center.
             </p>

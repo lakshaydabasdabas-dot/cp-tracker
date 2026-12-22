@@ -624,7 +624,7 @@ export function COMP079_ExperimentalNavigationReel({
  return (
   <div
    ref={scrollOuterRef}
-   className={isScrollMode ? 'relative w-full min-h-[340vh] overflow-x-clip bg-[#f5f3ee]' : 'relative w-full'}
+   className={isScrollMode ? 'relative w-full lg:min-h-[340vh] overflow-x-clip bg-[#f5f3ee]' : 'relative w-full'}
   >
   <section
    ref={containerRef}
@@ -634,7 +634,7 @@ export function COMP079_ExperimentalNavigationReel({
    tabIndex={0}
    className={
     isScrollMode
-     ? `sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip bg-[#f5f3ee] text-[#1a1a1a] flex flex-col justify-between p-4 sm:p-6 md:p-10 ${rmStyle}`
+     ? `relative min-h-screen lg:sticky lg:top-0 lg:h-screen lg:min-h-[600px] w-full overflow-x-clip lg:overflow-hidden bg-[#f5f3ee] text-[#1a1a1a] flex flex-col justify-between gap-4 p-4 sm:p-6 md:p-10 ${rmStyle}`
      : `relative min-h-[680px] w-full overflow-hidden bg-[#f5f3ee] text-[#1a1a1a] flex flex-col justify-between p-6 md:p-10 ${rmStyle}`
    }
    data-preview-ready="true"
@@ -659,9 +659,9 @@ export function COMP079_ExperimentalNavigationReel({
      </p>
     </header>
 
-    <div className="flex flex-col items-end gap-2 pointer-events-auto">
+    <div className="flex flex-col items-start sm:items-end gap-2 pointer-events-auto w-full sm:w-auto">
      {statsSlot}
-     <div className="flex items-center gap-2">
+     <div className="flex flex-wrap items-center gap-2">
      <button
       type="button"
       onClick={goPrev}

@@ -458,11 +458,11 @@ function OrbitalNav({
               };
             }
       }
-      className={`relative w-full bg-[#050507] text-white ${isScrollMode ? 'min-h-[250vh]' : 'min-h-[700px] overflow-hidden'}`}
+      className={`relative w-full bg-[#050507] text-white ${isScrollMode ? 'lg:min-h-[250vh]' : 'min-h-[700px] overflow-hidden'}`}
       aria-label={eyebrow}
       role="navigation"
     >
-      <div className={`relative w-full flex flex-col justify-between ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto lg:overflow-hidden overflow-x-clip' : 'min-h-[700px] overflow-x-clip'}`}>
+      <div className={`relative w-full flex flex-col justify-between ${isScrollMode ? 'min-h-screen lg:sticky lg:top-0 lg:h-screen lg:min-h-[600px] overflow-x-clip lg:overflow-hidden' : 'min-h-[700px] overflow-x-clip'}`}>
       {/* SVG turbulence filter */}
       <svg
         width="0"

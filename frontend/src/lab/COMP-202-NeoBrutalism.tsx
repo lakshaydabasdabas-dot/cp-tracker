@@ -397,7 +397,7 @@ export function COMP202_NeoBrutalism({
   return (
     <section
       ref={sectionRef}
-      className={`relative w-full bg-[#0b1712] text-[#8fd694] ${isScrollMode ? 'min-h-[340vh]' : 'min-h-screen overflow-hidden'} ${className}`}
+      className={`relative w-full bg-[#0b1712] text-[#8fd694] ${isScrollMode ? 'lg:min-h-[340vh]' : 'min-h-screen overflow-hidden'} ${className}`}
       data-preview-ready="true"
       aria-label={`${title} Weekly Leaders`}
     >
@@ -409,7 +409,7 @@ export function COMP202_NeoBrutalism({
       `}</style>
       <div
         ref={containerRef}
-        className={`relative w-full flex flex-col justify-between p-4 sm:p-8 lg:p-10 ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto lg:overflow-hidden overflow-x-clip' : 'min-h-screen overflow-x-clip'}`}
+        className={`relative w-full flex flex-col justify-between gap-3 p-4 sm:p-8 lg:p-10 ${isScrollMode ? 'min-h-screen lg:sticky lg:top-0 lg:h-screen lg:min-h-[600px] overflow-x-clip lg:overflow-hidden' : 'min-h-screen overflow-x-clip'}`}
       >
         {/* Top bar */}
         <div className="relative z-20 flex flex-wrap justify-between items-start gap-3 pointer-events-none">
@@ -427,7 +427,7 @@ export function COMP202_NeoBrutalism({
         </div>
 
         {/* Bold ironic marquee tape */}
-        <div className="relative z-20 my-2 w-full border-y-2 border-black bg-[#d9ff3f] text-[#0b1712] py-1.5 overflow-hidden select-none pointer-events-none">
+        <div className="relative z-20 shrink-0 my-2 w-full border-y-2 border-black bg-[#d9ff3f] text-[#0b1712] py-1.5 overflow-hidden select-none pointer-events-none">
           <div
             className="whitespace-nowrap font-mono text-[11px] sm:text-xs font-black tracking-[0.18em] uppercase flex w-max"
             style={isReduced ? undefined : { animation: 'comp202-marquee 18s linear infinite' }}

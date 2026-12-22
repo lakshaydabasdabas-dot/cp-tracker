@@ -35,7 +35,7 @@ function StatsStrip({
     },
   ];
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
       {chips.map((c) => (
         <div
           key={c.label}
@@ -227,7 +227,7 @@ export function PlatformSection({
     ];
     return (
       <div id={`sec-platform-${summary.key}`}>
-        <LazyViewportMount minHeight={640} reserveHeight="380vh" bg="#06080d" label="LOADING CODEFORCES TERRAIN">
+        <LazyViewportMount minHeight={640} reserveClassName="min-h-[1200px] lg:min-h-[380vh]" bg="#06080d" label="LOADING CODEFORCES TERRAIN">
           <InteractionModeContext.Provider value="scroll">
             <COMP376GlobalLeaders
               eyebrow={eyebrow}
@@ -280,7 +280,7 @@ export function PlatformSection({
 
     return (
       <div id={`sec-platform-${summary.key}`}>
-        <LazyViewportMount minHeight={640} reserveHeight="340vh" bg="#EFE9DD" label="LOADING LEETCODE ORBIT">
+        <LazyViewportMount minHeight={640} reserveClassName="min-h-[1100px] lg:min-h-[340vh]" bg="#EFE9DD" label="LOADING LEETCODE ORBIT">
           <InteractionModeContext.Provider value="scroll">
             <COMP150Spatial3DInterface
               eyebrow={eyebrow}
@@ -350,7 +350,7 @@ export function PlatformSection({
 
     return (
       <div id={`sec-platform-${summary.key}`}>
-        <LazyViewportMount minHeight={640} reserveHeight="340vh" bg="#F5F3EE" label="LOADING CODECHEF REEL">
+        <LazyViewportMount minHeight={640} reserveClassName="min-h-[920px] lg:min-h-[340vh]" bg="#F5F3EE" label="LOADING CODECHEF REEL">
           <InteractionModeContext.Provider value="scroll">
             <COMP079_ExperimentalNavigationReel
               ariaLabel="CodeChef Weekly Leaders"
@@ -397,7 +397,7 @@ export function PlatformSection({
     const topName = platformData?.max_gain?.[0]?.name ?? 'No One Yet';
     return (
       <div id={`sec-platform-${summary.key}`}>
-        <LazyViewportMount minHeight={640} reserveHeight="340vh" bg="#0b1712" label="LOADING ATCODER MONOLITH">
+        <LazyViewportMount minHeight={640} reserveClassName="min-h-[1150px] lg:min-h-[340vh]" bg="#0b1712" label="LOADING ATCODER MONOLITH">
           <InteractionModeContext.Provider value="scroll">
             <COMP202_NeoBrutalism
               eyebrow={eyebrow}
@@ -470,7 +470,7 @@ export function PlatformSection({
   ];
   return (
     <div id={`sec-platform-${summary.key}`}>
-      <LazyViewportMount minHeight={640} reserveHeight="340vh" bg="#040a08" label="LOADING HACKERRANK TUNNEL">
+      <LazyViewportMount minHeight={640} reserveClassName="min-h-[960px] lg:min-h-[340vh]" bg="#040a08" label="LOADING HACKERRANK TUNNEL">
         <COMP_097_MonochromaticTunnel
           eyebrow={eyebrow}
           title="HackerRank"

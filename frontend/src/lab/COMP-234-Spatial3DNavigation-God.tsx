@@ -312,7 +312,7 @@ export default function COMP234Spatial3DNavigation({
     <section
       ref={outerRef}
       tabIndex={0}
-      className={`relative w-full ${isScrollMode ? 'min-h-[260vh] overflow-x-clip' : 'min-h-screen overflow-hidden flex flex-col justify-between'} bg-[#050714] text-[#edf2ff]`}
+      className={`relative w-full ${isScrollMode ? 'lg:min-h-[260vh] overflow-x-clip' : 'min-h-screen overflow-hidden flex flex-col justify-between'} bg-[#050714] text-[#edf2ff]`}
       aria-label="Top 5 highest rated players"
     >
       <div
@@ -320,7 +320,7 @@ export default function COMP234Spatial3DNavigation({
         onPointerMove={handlePointerMove}
         className={
           isScrollMode
-            ? 'sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip flex flex-col justify-between'
+            ? 'relative min-h-screen lg:sticky lg:top-0 lg:h-screen lg:min-h-[600px] w-full overflow-x-clip lg:overflow-hidden flex flex-col justify-between'
             : 'relative min-h-screen w-full flex flex-col justify-between'
         }
       >
@@ -388,11 +388,11 @@ export default function COMP234Spatial3DNavigation({
                     }}
                     onMouseEnter={() => setHoveredIndex(idx)}
                     onFocus={() => setHoveredIndex(idx)}
-                    className={`group relative w-full text-left px-5 py-4 rounded-xl border backdrop-blur-md transition-all cursor-pointer ${
+                    className={`group relative w-full text-left px-4 sm:px-5 py-3.5 sm:py-4 rounded-xl border backdrop-blur-md transition-all cursor-pointer ${
                       isReduced ? 'duration-0' : 'duration-300'
                     } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
                       isActive
-                        ? 'bg-[#0d152e]/85 border-[#38bdf8]/75 translate-x-2 shadow-[0_0_28px_rgba(56,189,248,0.18)]'
+                        ? 'bg-[#0d152e]/85 border-[#38bdf8]/75 lg:translate-x-2 shadow-[0_0_28px_rgba(56,189,248,0.18)]'
                         : 'bg-[#050714]/70 border-[#edf2ff]/20 hover:border-[#818cf8]/55'
                     }`}
                   >

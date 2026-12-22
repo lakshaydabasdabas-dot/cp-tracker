@@ -530,7 +530,7 @@ const GenerativeProceduralGallery: React.FC<GenerativeProceduralGalleryProps> = 
     <section
       ref={outerRef}
       className={`relative isolate w-full bg-[#120608] text-[#F1F5F9] selection:bg-[#F43F5E] selection:text-white ${
-        isScrollMode ? 'min-h-[250vh] overflow-x-clip' : 'min-h-[680px] md:min-h-screen overflow-hidden'
+        isScrollMode ? 'lg:min-h-[250vh] overflow-x-clip' : 'min-h-[680px] md:min-h-screen overflow-hidden'
       }`}
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -544,7 +544,7 @@ const GenerativeProceduralGallery: React.FC<GenerativeProceduralGalleryProps> = 
         onMouseLeave={() => { targetMouseRef.current = { x: 0.65, y: 0.48 }; }}
         className={
           isScrollMode
-            ? 'sticky top-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip flex flex-col justify-between p-4 sm:p-10 md:p-14'
+            ? 'relative min-h-screen lg:sticky lg:top-0 lg:h-screen lg:min-h-[600px] w-full overflow-x-clip lg:overflow-hidden flex flex-col justify-between gap-4 p-4 sm:p-10 md:p-14'
             : 'relative z-10 min-h-[680px] md:min-h-screen flex flex-col justify-between p-6 sm:p-10 md:p-14'
         }
       >

@@ -472,7 +472,7 @@ export function COMP_097_MonochromaticTunnel(props: COMP_097_MonochromaticTunnel
     <section
       ref={outerRef}
       onPointerMove={handlePointerMove}
-      className={`relative w-full min-h-[340vh] overflow-x-clip text-[#f4f4f0] ${className}`.trim()}
+      className={`relative w-full lg:min-h-[340vh] overflow-x-clip text-[#f4f4f0] ${className}`.trim()}
       style={{ backgroundColor: baseColor, ...style }}
       data-preview-ready="true"
       role="region"
@@ -481,7 +481,7 @@ export function COMP_097_MonochromaticTunnel(props: COMP_097_MonochromaticTunnel
       {/* Full-screen sticky tunnel stage */}
       <div
         ref={stageRef}
-        className="sticky top-0 z-0 h-screen min-h-[600px] w-full overflow-y-auto lg:overflow-hidden overflow-x-clip flex flex-col justify-between p-4 sm:p-8 lg:p-10"
+        className="relative min-h-screen lg:sticky lg:top-0 z-0 lg:h-screen lg:min-h-[600px] w-full overflow-x-clip lg:overflow-hidden flex flex-col justify-between gap-4 p-4 sm:p-8 lg:p-10"
       >
         {/* Top Masthead + Speed modes */}
         <header className="relative z-20 flex flex-wrap items-start justify-between gap-4 pointer-events-none">

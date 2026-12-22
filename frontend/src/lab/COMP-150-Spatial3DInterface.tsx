@@ -382,15 +382,15 @@ function COMP150Inner({
   return (
     <section
       ref={sectionRef}
-      className={`relative w-full text-black ${isScrollMode ? 'min-h-[340vh]' : `min-h-screen overflow-hidden`} ${className}`}
+      className={`relative w-full text-black ${isScrollMode ? 'lg:min-h-[340vh]' : `min-h-screen overflow-hidden`} ${className}`}
       style={{ backgroundColor }}
       role="region"
       aria-label={`${productName} Weekly Leaders`}
     >
-      <div className={`relative w-full ${isScrollMode ? 'sticky top-0 h-screen min-h-[600px] overflow-y-auto lg:overflow-hidden overflow-x-clip' : 'min-h-screen overflow-x-clip'}`}>
+      <div className={`relative w-full ${isScrollMode ? 'min-h-screen lg:sticky lg:top-0 lg:h-screen lg:min-h-[600px] overflow-x-clip lg:overflow-hidden' : 'min-h-screen overflow-x-clip'}`}>
       <div ref={containerRef} className="absolute inset-0 z-0" aria-hidden="true" />
 
-      <div className="relative z-10 h-full min-h-screen flex flex-col justify-between p-5 sm:p-8 lg:p-10 pointer-events-none">
+      <div className="relative z-10 h-full min-h-screen flex flex-col justify-between gap-4 p-4 sm:p-8 lg:p-10 pointer-events-none">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1.5 max-w-xl bg-[#F5F3EE]/88 backdrop-blur-sm rounded-2xl px-4 py-3 border border-black/15">
             <span className="text-[11px] font-mono font-bold tracking-[0.2em] uppercase" style={{ color: '#92400E' }}>
