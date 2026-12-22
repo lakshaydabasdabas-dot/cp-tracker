@@ -3,7 +3,6 @@ import { X } from 'lucide-react';
 import { SpatialHero } from './components/SpatialHero';
 import { AwwwardsShowcase } from './components/AwwwardsShowcase';
 import { SpatialFluxButton } from './components/SpatialFluxButton';
-import { LazyViewportMount } from './components/LazyViewportMount';
 import { formatSigned } from './lib/analytics';
 import { COMP121_SwissInternationalDataViz, type SwissBand121 } from './lab/COMP-121-SwissInternationalDataViz';
 import GenerativeNav239 from './lab/COMP-239-GenerativeNav';
@@ -50,13 +49,14 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const loadDashboard = useCallback(async (w: number) => {
+  const loadDashboard = useCallback(async (w: number, fresh = false) => {
     dashAbortRef.current?.abort();
     const ctrl = new AbortController();
     dashAbortRef.current = ctrl;
     const seq = ++dashSeqRef.current;
     try {
-      const res = await fetch(`/api/dashboard?weeks_ago=${encodeURIComponent(w)}`, { signal: ctrl.signal });
+      const qs = `weeks_ago=${encodeURIComponent(w)}${fresh ? `&_t=${Date.now()}` : ''}`;
+      const res = await fetch(`/api/dashboard?${qs}`, { signal: ctrl.signal });
       const json = await safeJson(res);
       if (seq !== dashSeqRef.current) return;
       if (!res.ok || !json) {
@@ -246,7 +246,7 @@ export default function App() {
       } else {
         showToast(`Registered ${body.name}. Syncing leaderboard...`);
       }
-      loadDashboard(weeksAgo);
+      loadDashboard(weeksAgo, true);
     } catch {
       setRegStatus({ text: 'Network error while verifying handles. Please try again.', err: true });
     } finally {
@@ -452,15 +452,13 @@ export default function App() {
               modeLabels={{ throughput: 'peak rating', latency: 'solved', harmonic: 'contests' }}
             />
 
-            <LazyViewportMount minHeight={700} reserveHeight="110vh" bg="#080916" label="LOADING PLATFORM BREAKDOWN">
-              <GenerativeNav239
-                key={selectedPerson.person.id}
-                items={privateShaderItems239}
-                defaultActiveIndex={defaultPlatformIdx239}
-                title={`${privateFirstName} HISTORY`}
-                summary={`${selectedPerson.totals.contests} rated contests · ${selectedPerson.totals.total_solved} problems solved · Peak rating ${Math.round(selectedPerson.totals.peak_rating)}`}
-              />
-            </LazyViewportMount>
+            <GenerativeNav239
+              key={selectedPerson.person.id}
+              items={privateShaderItems239}
+              defaultActiveIndex={defaultPlatformIdx239}
+              title={`${privateFirstName} HISTORY`}
+              summary={`${selectedPerson.totals.contests} rated contests · ${selectedPerson.totals.total_solved} problems solved · Peak rating ${Math.round(selectedPerson.totals.peak_rating)}`}
+            />
           </div>
         </div>
       )}

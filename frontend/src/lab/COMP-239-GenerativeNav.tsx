@@ -148,11 +148,9 @@ function GenerativeField({
           float n = fbm(warpedUv * (2.6 + uMode * 0.28) + q * 2.15 + vec2(0.0, t * 0.18));
           float ridge = pow(1.0 - abs(n * 2.0 - 1.0), 1.8);
 
-          // Dominant concentric cursor shockwaves + trailing plasma wake
+          // Dominant concentric cursor shockwaves
           float wave = sin(distM * (18.0 + uMode * 2.0) - t * 5.2) * exp(-distM * 1.35);
           float wave2 = sin(distM * 30.0 - t * 7.8) * exp(-distM * 2.4) * 0.5;
-          float distTr = length(uv - tr);
-          float wake = exp(-distTr * 2.6) * (0.55 + 0.65 * uEnergy);
 
           // Subtle platform-mode harmonic lattice
           float lattice = sin(warpedUv.x * (9.0 + uMode * 1.5) + t * 1.2) * cos(warpedUv.y * (9.0 + uMode * 1.5) - t);

@@ -39,6 +39,12 @@ async function httpGet(url, { method = 'GET', body, headers } = {}) {
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`);
     err.status = res.status;
+    try {
+      const txt = await res.text();
+      err.body = txt.slice(0, 4096);
+    } catch {
+      err.body = '';
+    }
     throw err;
   }
   const buf = await res.arrayBuffer();
@@ -135,6 +141,16 @@ export async function verifyHandle(platform, handle) {
     }
   } catch (err) {
     if (err && err.status === 404) return 'not_found';
+    // Codeforces returns HTTP 400 with {"status":"FAILED","comment":"...not found"} for missing handles.
+    if (platform === 'codeforces' && err && err.status === 400 && err.body) {
+      try {
+        const d = JSON.parse(err.body);
+        const comment = String(d?.comment || '').toLowerCase();
+        if (d?.status === 'FAILED' && comment.includes('not found')) return 'not_found';
+      } catch {
+        // fall through to upstream_error
+      }
+    }
     return 'upstream_error';
   }
   return 'not_found';
@@ -408,7 +424,7 @@ function normalizeProfile(raw) {
   return {};
 }
 
-export async function syncAll(personId = null) {
+export async function syncAll(personId = null, { maxUsers = null, budgetMs = null } = {}) {
   const db = await getDb();
   const peopleCol = db.collection('people');
   const historyCol = db.collection('contest_history');
@@ -417,31 +433,52 @@ export async function syncAll(personId = null) {
     $or: [{ member_id: null }, { member_id: { $not: /^DEMO/ } }],
   };
   if (personId !== null) query.id = personId;
-  const people = await peopleCol.find(query).toArray();
+  let cursor = peopleCol.find(query).sort({ last_synced_at: 1, id: 1 });
+  if (maxUsers && Number.isInteger(maxUsers) && maxUsers > 0) {
+    cursor = cursor.limit(maxUsers);
+  }
+  const people = await cursor.toArray();
 
   let synced = 0;
+  let usersProcessed = 0;
   const errors = [];
+  const startedAt = Date.now();
   const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
   for (const p of people) {
+    if (budgetMs && usersProcessed > 0 && Date.now() - startedAt >= budgetMs) break;
     const apiProfile = { ...normalizeProfile(p.profile_json) };
-    const fetchedRows = [];
+    const activePlats = [];
     for (const plat of PLATFORMS) {
       const handle = String(p[plat] || '').trim();
       if (!handle) {
         delete apiProfile[plat];
         continue;
       }
-      try {
+      activePlats.push([plat, handle]);
+    }
+
+    const settled = await Promise.allSettled(
+      activePlats.map(async ([plat, handle]) => {
         const [hist, extra] = await BUNDLERS[plat](handle);
+        return { plat, handle, hist, extra };
+      })
+    );
+
+    const fetchedRows = [];
+    for (let i = 0; i < settled.length; i++) {
+      const res = settled[i];
+      const [plat, handle] = activePlats[i];
+      if (res.status === 'fulfilled') {
+        const { hist, extra } = res.value;
         fetchedRows.push([plat, handle, hist]);
         if (extra !== null) {
           if (Object.keys(extra).length > 0) apiProfile[plat] = extra;
           else delete apiProfile[plat];
         }
         synced += 1;
-      } catch (err) {
-        errors.push(`${p.name} (${plat}:${handle}): ${err.message}`);
+      } else {
+        errors.push(`${p.name} (${plat}:${handle}): ${res.reason?.message || res.reason}`);
       }
     }
 
@@ -486,9 +523,13 @@ export async function syncAll(personId = null) {
     if (ops.length > 0) {
       await historyCol.bulkWrite(ops, { ordered: false });
     }
-    await peopleCol.updateOne({ id: p.id }, { $set: { profile_json: apiProfile } });
+    await peopleCol.updateOne(
+      { id: p.id },
+      { $set: { profile_json: apiProfile, last_synced_at: Math.floor(Date.now() / 1000) } }
+    );
+    usersProcessed += 1;
   }
-  return { synced, errors };
+  return { synced, usersProcessed, errors };
 }
 
 export async function getPersonProfile({ name = null, personId = null } = {}) {
@@ -553,7 +594,7 @@ export async function getDashboard(weeksAgo = 0) {
   const [rawPeople, rawWeekRows, lastAgg] = await Promise.all([
     db
       .collection('people')
-      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0 } })
+      .find({}, { projection: { _id: 0, profile_json: 0, pin_hash: 0, pin_fails: 0, pin_locked_until: 0, last_synced_at: 0 } })
       .sort({ id: -1 })
       .toArray(),
     db

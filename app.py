@@ -217,7 +217,18 @@ def verify_handle(platform: str, handle: str) -> str:
             d = json.loads(_http_get(f"https://www.hackerrank.com/rest/hackers/{h}/rating_histories_elo"))
             return "ok" if isinstance(d, dict) and isinstance(d.get("models"), list) else "upstream_error"
     except urllib.error.HTTPError as exc:
-        return "not_found" if exc.code == 404 else "upstream_error"
+        if exc.code == 404:
+            return "not_found"
+        # Codeforces returns HTTP 400 with {"status":"FAILED","comment":"...not found"} for missing handles.
+        if platform == "codeforces" and exc.code == 400:
+            try:
+                body = exc.read(4096).decode("utf-8", errors="replace")
+                d = json.loads(body)
+                if d.get("status") == "FAILED" and "not found" in str(d.get("comment") or "").lower():
+                    return "not_found"
+            except Exception:
+                pass
+        return "upstream_error"
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
         return "upstream_error"
     return "not_found"

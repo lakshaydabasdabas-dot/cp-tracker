@@ -87,9 +87,13 @@ export default async function handler(req) {
           return json({ error: `weeks_ago must be between 0 and ${MAX_WEEKS_AGO}.` }, 400);
         }
         const data = await getDashboard(weeksAgo);
+        const bypassCache = url.searchParams.has('_t');
+        const cacheHdr = bypassCache
+          ? { 'Cache-Control': 'no-store' }
+          : { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' };
         return req.method === 'HEAD'
-          ? new Response(null, { status: 200, headers: SECURITY_HEADERS })
-          : json(data, 200);
+          ? new Response(null, { status: 200, headers: { ...SECURITY_HEADERS, ...cacheHdr } })
+          : json(data, 200, cacheHdr);
       }
 
       if (path === '/api/person') {
@@ -105,10 +109,13 @@ export default async function handler(req) {
           return json({ error: "Query parameter 'name' or 'id' is required." }, 400);
         }
         const prof = await getPersonProfile({ name: rawName || null, personId });
-        if (!prof) return json({ error: `User '${rawName || personId}' not found.` }, 404);
+        if (!prof) return json({ error: `User '${rawName || personId}' not found.` }, 404, { 'Cache-Control': 'public, s-maxage=10' });
+        const cacheHdr = url.searchParams.has('_t')
+          ? { 'Cache-Control': 'no-store' }
+          : { 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=60' };
         return req.method === 'HEAD'
-          ? new Response(null, { status: 200, headers: SECURITY_HEADERS })
-          : json(prof, 200);
+          ? new Response(null, { status: 200, headers: { ...SECURITY_HEADERS, ...cacheHdr } })
+          : json(prof, 200, cacheHdr);
       }
 
       return json({ error: 'Not found.' }, 404);
@@ -344,7 +351,7 @@ export default async function handler(req) {
           const retryAfter = Math.max(1, Math.ceil(((cur?.last_manual_sync_ms || nowMs) + SYNC_COOLDOWN_SEC * 1000 - nowMs) / 1000));
           return json({ error: `Sync was triggered recently. Retry in ${retryAfter}s.` }, 429, { 'Retry-After': String(retryAfter) });
         }
-        return json(await syncAll(), 200);
+        return json(await syncAll(null, { maxUsers: 8, budgetMs: 22000 }), 200);
       }
 
       return json({ error: 'Not found.' }, 404);

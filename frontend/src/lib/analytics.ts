@@ -98,7 +98,10 @@ export function deriveAnalytics(data: DashboardData | null) {
   const platsPerCoder = new Map<number, Set<string>>();
   for (const c of contests) {
     const handleLower = (c.handle || '').trim().toLowerCase();
-    const id = nameToId.get((c.name || '').trim().toLowerCase()) ?? handleToId.get(`${c.platform}::${handleLower}`);
+    const id =
+      (c.person_id != null && coderMap.has(c.person_id) ? c.person_id : undefined) ??
+      nameToId.get((c.name || '').trim().toLowerCase()) ??
+      handleToId.get(`${c.platform}::${handleLower}`);
     const st = id != null ? coderMap.get(id) : undefined;
     if (!st) continue;
     st.contestsPlayed += 1;

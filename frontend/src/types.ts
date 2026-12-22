@@ -31,6 +31,7 @@ export interface ShameRow {
   handles: string;
 }
 export interface WeekContest {
+  person_id?: number;
   name: string;
   platform: string;
   handle: string;

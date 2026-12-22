@@ -371,7 +371,7 @@ export function AwwwardsShowcase({
       <OrbitalFanCarousel data={data} onSelectPerson={onSelectPerson} />
 
       {/* 14: Public Leaderboard Overview + Searchable All Registered Users */}
-      <LazyViewportMount minHeight={620} reserveHeight="100vh" bg="#F5F3EE" label="LOADING USERS OVERVIEW">
+      <LazyViewportMount minHeight={620} reserveHeight="115vh" bg="#F5F3EE" label="LOADING USERS OVERVIEW">
         <COMP121_SwissInternationalDataViz
           id="sec-all-users"
           aria-label="Public Users Overview"
